@@ -29,17 +29,20 @@ import { browser } from "k6/browser";
 import { check } from "k6";
 import { BASE_URL } from "../../config/env";
 import { purchaseFlowBrowserThresholds } from "../../config/thresholds";
+import { loadOptions } from "../../support/load";
 import { buildSummaryOutputs } from "../../support/report";
 
 // @types/k6 doesn't declare k6's global `console` (see k6/console docs);
 // mirrors http-cart.ts's declaration for the [DATA] harvest protocol.
 declare const console: { log: (message: string) => void };
 
-// Load shape (executor, VUs, iterations or duration) comes from the k6
-// config Punch passes as `k6 run --config`: the job's spec.k6.config
-// or an options/*.json preset. Exporting scenarios here would override it.
-// Its scenario must set options.browser.type (the *-browser presets).
+// Load shape (executor, VUs, iterations or duration) comes from
+// loadOptions(): PUNCH_LOAD_* variables, or `k6 run --config` JSON (the
+// job's baseline or a preset) when PUNCH_LOAD=config. Spread it first so
+// thresholds and tags stay. Exporting a scenario here would override it.
+// Its config scenario must set options.browser.type.
 export const options = {
+  ...loadOptions({ browser: true }),
   thresholds: purchaseFlowBrowserThresholds,
   tags: { suite: "mini-commerce-browser-cart" },
 };

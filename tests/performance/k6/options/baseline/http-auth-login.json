@@ -1,0 +1,12 @@
+{
+  "scenarios": {
+    "default": {
+      "executor": "constant-arrival-rate",
+      "rate": 2,
+      "timeUnit": "1s",
+      "duration": "1m",
+      "preAllocatedVUs": 4,
+      "maxVUs": 10
+    }
+  }
+}

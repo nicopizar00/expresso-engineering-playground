@@ -10,7 +10,7 @@ spec:
     service: k6
   k6:
     script: /scripts/scenarios/http-cart/http-cart.js
-    config: tests/performance/k6/options/5-iterations.json
+    baseline: tests/performance/k6/options/baseline/http-cart.json
   environment:
     forward: [BASE_URL]
   outputs:
@@ -26,4 +26,4 @@ spec:
         recommended: true
   sizing:
     iterationSeconds: 1.1   # measured: 1 VU × 10 iterations, durationMs / 10
-    maxSeconds: 270         # 30 s under the default config's 5m maxDuration
+    maxSeconds: 270         # a sized run's maxDuration is maxSeconds + 30 s

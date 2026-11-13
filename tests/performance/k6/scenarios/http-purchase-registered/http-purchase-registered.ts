@@ -21,16 +21,19 @@ import exec from "k6/execution";
 import { url } from "../../config/env";
 import { purchaseRegisteredThresholds } from "../../config/thresholds";
 import { demoUserEmail, parseUsers } from "../../support/demo-users";
+import { loadOptions } from "../../support/load";
 import { buildSummaryOutputs } from "../../support/report";
 
 // @types/k6 doesn't declare k6's global `console`; needed for [DATA] rows.
 declare const console: { log: (message: string) => void };
 
 const USERS = parseUsers(__ENV.USERS);
-// Load shape (executor, VUs, iterations or duration) comes from the k6
-// config Punch passes as `k6 run --config`: the job's spec.k6.config
-// or an options/*.json preset. Exporting scenarios here would override it.
+// Load shape (executor, VUs, iterations or duration) comes from
+// loadOptions(): PUNCH_LOAD_* variables, or `k6 run --config` JSON (the
+// job's baseline or a preset) when PUNCH_LOAD=config. Spread it first so
+// thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
+  ...loadOptions(),
   thresholds: purchaseRegisteredThresholds,
   tags: { suite: "mini-commerce-http-purchase-registered" },
 };

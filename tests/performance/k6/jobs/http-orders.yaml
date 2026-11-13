@@ -10,7 +10,7 @@ spec:
     service: k6
   k6:
     script: /scripts/scenarios/http-orders/http-orders.js
-    config: tests/performance/k6/options/5-iterations.json
+    baseline: tests/performance/k6/options/baseline/http-orders.json
   environment:
     forward: [BASE_URL]
   outputs:
@@ -26,5 +26,5 @@ spec:
     requires: [carts]
   sizing:
     iterationSeconds: 1.1   # measured: 1 VU × 10 iterations, durationMs / 10
-    maxSeconds: 270         # 30 s under the default config's 5m maxDuration
+    maxSeconds: 270         # a sized run's maxDuration is maxSeconds + 30 s
     margin: 0.15            # extra rows over the estimate (producer errors)

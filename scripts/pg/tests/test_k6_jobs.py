@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 import unittest
@@ -11,7 +12,10 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from pg.paths import PERF_JOBS_DIR, PERF_OPTIONS_DIR, REPO_ROOT  # noqa: E402
+from punch.catalog import load_catalog  # noqa: E402
 from punch.job import load_job  # noqa: E402
+from punch.load import baseline_load  # noqa: E402
+from punch.sizing import size_producer  # noqa: E402
 
 
 class K6JobCoverageTests(unittest.TestCase):
@@ -45,8 +49,8 @@ class K6JobCoverageTests(unittest.TestCase):
         expected_compose_service = {
             name: ("k6-browser" if name.startswith("browser-") else "k6") for name in expected_names
         }
-        # The load shape is never an environment variable: it comes from the
-        # k6 config Punch passes as `k6 run --config` (spec.k6.config).
+        # The load shape is never a VUS/ITERATIONS/DURATION variable: it comes
+        # from loadOptions (PUNCH_LOAD_*) or `k6 run --config` (spec.k6.baseline).
         expected_environment_forward = {
             "browser-cart": ["BASE_URL"],
             "browser-purchase": ["BASE_URL"],
@@ -62,10 +66,50 @@ class K6JobCoverageTests(unittest.TestCase):
             "http-purchase": ["BASE_URL"],
             "http-purchase-registered": ["BASE_URL", "USERS"],
         }
-        expected_config = {
-            name: PERF_OPTIONS_DIR
-            / ("5-iterations-browser.json" if name.startswith("browser-") else "5-iterations.json")
-            for name in expected_names
+        ramp = lambda vus: {  # noqa: E731
+            "executor": "ramping-vus",
+            "startVUs": 0,
+            "stages": [
+                {"duration": "30s", "target": vus},
+                {"duration": "2m", "target": vus},
+                {"duration": "30s", "target": 0},
+            ],
+        }
+        arrival = lambda duration, pre, max_vus, rate: {  # noqa: E731
+            "executor": "constant-arrival-rate",
+            "rate": rate,
+            "timeUnit": "1s",
+            "duration": duration,
+            "preAllocatedVUs": pre,
+            "maxVUs": max_vus,
+        }
+        browser = {"options": {"browser": {"type": "chromium"}}}
+        expected_baseline = {
+            "http-purchase": ramp(5),
+            "http-purchase-registered": ramp(3),
+            "http-cart": arrival("2m", 4, 10, 2),
+            "http-auth-login": arrival("1m", 4, 10, 2),
+            "http-orders": arrival("2m", 2, 6, 1),
+            "http-orders-status": {
+                "executor": "per-vu-iterations",
+                "vus": 2,
+                "iterations": 10,
+                "maxDuration": "5m",
+            },
+            "http-me-hot-status": {"executor": "constant-vus", "vus": 5, "duration": "1m"},
+            "browser-cart": {
+                "executor": "shared-iterations",
+                "vus": 2,
+                "iterations": 10,
+                "maxDuration": "5m",
+                **browser,
+            },
+            "browser-purchase": {
+                "executor": "constant-vus",
+                "vus": 2,
+                "duration": "1m",
+                **browser,
+            },
         }
         expected_data = {
             "http-cart": {"produces": {"carts": ("http-orders",)}, "requires": ()},
@@ -118,12 +162,21 @@ class K6JobCoverageTests(unittest.TestCase):
                 self.assertIn(f'"/scripts/reports/{path.stem}-summary.json"', scenario_source)
                 self.assertIn(f'"/scripts/reports/{path.stem}-report.html"', scenario_source)
                 self.assertIn(f'suite: "mini-commerce-{path.stem}"', scenario_source)
+                self.assertIn("...loadOptions(", scenario_source)
+                if path.stem.startswith("browser-"):
+                    self.assertIn("loadOptions({ browser: true })", scenario_source)
                 # Script options outrank `k6 run --config`; a shape here would win.
                 self.assertNotRegex(
                     scenario_source, r"\b(scenarios|vus|iterations|duration|stages):"
                 )
                 self.assertNotRegex(scenario_source, r"__ENV\.(VUS|ITERATIONS|DURATION)\b")
-                self.assertEqual(job.k6_config, expected_config[path.stem])
+                self.assertEqual(
+                    job.k6_baseline, PERF_OPTIONS_DIR / "baseline" / f"{path.stem}.json"
+                )
+                self.assertEqual(
+                    json.loads(job.k6_baseline.read_text(encoding="utf-8")),
+                    {"scenarios": {"default": expected_baseline[path.stem]}},
+                )
                 self.assertEqual(
                     document["spec"]["compose"],
                     {
@@ -193,6 +246,31 @@ class K6OptionsPresetTests(unittest.TestCase):
                 self.assertIn(scenario["executor"], ("shared-iterations", "constant-vus"))
                 browser = scenario.get("options", {}).get("browser", {}).get("type")
                 self.assertEqual(browser, "chromium" if path.stem.endswith("-browser") else None)
+
+
+class LoadProfileTests(unittest.TestCase):
+    def test_no_preset_shadows_a_named_load(self) -> None:
+        for name in ("default", "quick", "baseline"):
+            self.assertFalse((PERF_OPTIONS_DIR / f"{name}.json").exists())
+
+    def test_baselines_size_within_the_producer_budgets(self) -> None:
+        catalog = load_catalog(PERF_JOBS_DIR)
+        for producer, target, rows, iterations, vus, seconds in (
+            ("http-cart", "http-orders", 120, 138, 1, 152),
+            ("browser-cart", "http-orders", 120, 138, 2, 187),
+            ("http-auth-login", "http-me-hot-status", 273, 314, 2, 189),
+        ):
+            with self.subTest(producer=producer):
+                plan = size_producer(
+                    catalog.jobs[producer],
+                    target,
+                    catalog,
+                    baseline_load(catalog.jobs[target]),
+                )
+                self.assertEqual(
+                    (plan.rows_needed, plan.iterations, plan.vus), (rows, iterations, vus)
+                )
+                self.assertEqual(math.ceil(plan.estimated_seconds), seconds)
 
 
 class ComposeScriptPathTests(unittest.TestCase):

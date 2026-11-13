@@ -1,0 +1,9 @@
+{
+  "scenarios": {
+    "default": {
+      "executor": "constant-vus",
+      "vus": 5,
+      "duration": "1m"
+    }
+  }
+}
