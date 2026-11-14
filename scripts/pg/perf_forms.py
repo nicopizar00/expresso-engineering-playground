@@ -1,4 +1,4 @@
-"""perf:forms — the GitHub perf forms' option lists, derived from the catalog and custom configs.
+"""perf:forms — the GitHub perf forms' option lists, derived from the job catalog.
 
     ./dev perf:forms --write   rewrite the generated option blocks
     ./dev perf:forms --check   fail when a block differs from the derived lists
@@ -8,10 +8,8 @@ dataset does not count). perf-workflow.yml offers every workflow: an acyclic pat
 of two to four jobs that starts at one of those, where each link is a
 dataset the producer writes for that consumer (named in its targets) and the
 consumer requires or reads optionally, and that perf:workflow plans with every
-step on auto. Both forms offer the same workloads (k6's term for how much
-traffic a test applies and in which pattern): the preset labels, then
-`Custom: <path>` for every JSON file beneath tests/performance/k6/options/custom/.
-Only the lines between `# BEGIN perf:forms <id>` and `# END perf:forms <id>`
+step on auto. The load (`quick` or `baseline`) is a fixed choice in each form,
+so no block generates it. Only the lines between `# BEGIN perf:forms <id>` and `# END perf:forms <id>`
 change. perf:dispatch derives the same lists at run time, so a stale form or an
 API dispatch cannot run what the checked-out commit does not offer.
 """
@@ -22,11 +20,11 @@ import argparse
 import json
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 from pg.ansi import fail, info, pass_, warn
 from pg.paths import PERF_JOBS_DIR, PERF_OPTIONS_DIR, REPO_ROOT
-from pg.perf_spec import CUSTOM, MAX_STEPS, PRESET, PRESET_LABELS, StepRequest
+from pg.perf_spec import MAX_STEPS, StepRequest
 from pg.perf_workflow import plan_workflow
 
 # pg.paths initializes PUNCH_SRC before these public Punch imports.
@@ -38,8 +36,6 @@ FORM_FILES = (
     REPO_ROOT / ".github" / "workflows" / "perf-workflow.yml",
 )
 WORKFLOW_SEPARATOR = " -> "
-CUSTOM_PREFIX = "Custom: "
-CUSTOM_DIR = "custom"
 BLOCK = re.compile(
     r"^(?P<indent>[ \t]*)# BEGIN perf:forms (?P<id>[\w-]+)\n"
     r"(?P<body>.*?)"
@@ -50,33 +46,6 @@ BLOCK = re.compile(
 
 class FormsError(ValueError):
     pass
-
-
-def custom_workloads(options_dir: Path = PERF_OPTIONS_DIR) -> List[str]:
-    """`Custom: <path>` for every JSON file beneath options/custom/, at any depth,
-    sorted by its path relative to the options directory."""
-    root = options_dir / CUSTOM_DIR
-    if not root.is_dir():
-        return []
-    found = sorted(
-        path.relative_to(options_dir).as_posix() for path in root.rglob("*.json") if path.is_file()
-    )
-    return [CUSTOM_PREFIX + path for path in found]
-
-
-def workloads(options_dir: Path = PERF_OPTIONS_DIR) -> List[str]:
-    """The workload choices: the preset labels, then the committed custom configs."""
-    return [label for label, _ in PRESET_LABELS] + custom_workloads(options_dir)
-
-
-def parse_workload(label: str, options_dir: Path = PERF_OPTIONS_DIR) -> Optional[Tuple[str, str]]:
-    """(preset, stem) or (custom, path) for an offered workload label; None for any other string."""
-    for known, stem in PRESET_LABELS:
-        if label == known:
-            return PRESET, stem
-    if label in custom_workloads(options_dir):
-        return CUSTOM, label[len(CUSTOM_PREFIX) :]
-    return None
 
 
 def standalone(catalog: JobCatalog) -> List[str]:
@@ -149,7 +118,6 @@ def option_blocks(
     blocks = {
         "jobs": standalone(catalog),
         "workflows": [workflow_label(path) for path in kept],
-        "workloads": workloads(options_dir),
     }
     return blocks, dropped
 
@@ -176,8 +144,7 @@ def render(text: str, blocks: Dict[str, List[str]], source: str = "form") -> str
 def run(args: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="./dev perf:forms",
-        description="Derive the GitHub perf forms' option lists from the job catalog "
-        "and the custom configs.",
+        description="Derive the GitHub perf forms' option lists from the job catalog.",
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--write", action="store_true", help="Rewrite the generated option blocks.")
@@ -202,12 +169,11 @@ def run(args: Sequence[str]) -> int:
         warn(f"Not offered (fails to plan on auto): {message}")
     names = ", ".join(path.name for path in stale)
     if parsed.check and stale:
-        fail(f"{names} differ from the catalog and custom configs; run ./dev perf:forms --write")
+        fail(f"{names} differ from the job catalog; run ./dev perf:forms --write")
         return 1
     if parsed.write and stale:
         pass_(f"Rewrote {names}.")
     else:
-        pass_("The perf forms match the catalog and custom configs.")
+        pass_("The perf forms match the job catalog.")
     info(f"{len(blocks['jobs'])} standalone jobs, {len(blocks['workflows'])} workflows.")
-    info(f"Workloads: {', '.join(blocks['workloads'])}")
     return 0

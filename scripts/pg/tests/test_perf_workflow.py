@@ -88,7 +88,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(orders.produce, [])
         preset = (PERF_OPTIONS_DIR / "5-vu-5m.json").resolve()
         self.assertEqual(orders.run_args(), ["--config", str(preset)])
-        self.assertEqual(orders.label(), "5 users for 5 minutes (5-vu-5m)")
+        self.assertEqual(orders.label(), "5-vu-5m")
 
     def test_baseline_last_step_sizes_http_cart_without_writing_json(self) -> None:
         result = plan_workflow(
@@ -265,15 +265,14 @@ class PlanTests(unittest.TestCase):
         twin = (PERF_OPTIONS_DIR / "1-iteration-browser.json").resolve()
         self.assertEqual(cart.load.config, twin)
         self.assertEqual(cart.run_args(), ["--config", str(twin)])
-        self.assertEqual(cart.label(), "1 journey (1-iteration-browser)")
+        self.assertEqual(cart.label(), "1-iteration-browser")
 
     def test_a_browser_step_without_a_browser_preset_twin_is_rejected(self) -> None:
         self.assertEqual(
             plan("browser-cart:5-vu-5m").errors,
             [
-                "step 1 browser-cart: a browser job has no 5 users for 5 minutes "
-                "(5-vu-5m) preset; use one of: 1 journey (1-iteration), "
-                "5 journeys (5-iterations)"
+                "step 1 browser-cart: a browser job has no 5-vu-5m preset; "
+                "use one of: 1-iteration, 5-iterations"
             ],
         )
 
@@ -291,8 +290,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(len(result.errors), 1)
         self.assertEqual(
             result.errors[0],
-            "step 1 browser-purchase: sized for step 2 http-orders-status at 5 users for "
-            "5 minutes (5-vu-5m), it needs 81 browser VUs; the cap is 4. Pick a smaller load "
+            "step 1 browser-purchase: sized for step 2 http-orders-status at "
+            "5-vu-5m, it needs 81 browser VUs; the cap is 4. Pick a smaller load "
             "for step 2 http-orders-status",
         )
 

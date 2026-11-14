@@ -3,7 +3,7 @@
 A spec (version 3) lists the active steps of one run, in order. Each step
 names a catalog job and one load:
 
-    {"mode": "auto"}                               sized for its reader, else the job's baseline
+    {"mode": "auto"}                               sized for its reader, else the default load
     {"mode": "default"}                            the job's default load
     {"mode": "quick"}                              the job's quick load
     {"mode": "baseline"}                           the job's baseline load
@@ -15,9 +15,7 @@ A parameters load is an executor name plus string or integer values; this
 module checks that shape, and pg.perf_workflow checks the values through Punch.
 Versions 1 and 2 are no longer read.
 
-The GitHub forms name each preset by a workload label (PRESET_LABELS);
-messages name a preset by its label and its file, so both the forms and the
-CLI recognize it.
+Messages name a preset by its file stem, as the command line does.
 
 Stdlib-only: this module checks shape and paths, not the catalog. pg.perf_workflow
 checks jobs, data links, presets, sizing, and the browser VU cap.
@@ -28,7 +26,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 from pg.paths import PERF_OPTIONS_DIR
 
@@ -52,15 +50,6 @@ _LOAD_KEYS = {
     PARAMETERS: {"mode", "parameters"},
 }
 OPTIONS_LABEL = "tests/performance/k6/options/"
-# GitHub form workload label -> preset stem; pg.perf_forms adds one
-# `Custom: <path>` workload per committed custom config.
-PRESET_LABELS: Tuple[Tuple[str, str], ...] = (
-    ("1 journey", "1-iteration"),
-    ("5 journeys", "5-iterations"),
-    ("1 user for 5 minutes", "1-vu-5m"),
-    ("5 users for 5 minutes", "5-vu-5m"),
-)
-_PRESET_LABELS = {value: label for label, value in PRESET_LABELS}
 
 
 class SpecError(ValueError):
@@ -87,12 +76,6 @@ class StepRequest:
         elif self.mode == PARAMETERS:
             load["parameters"] = self.parameters
         return {"job": self.job, "load": load}
-
-
-def preset_name(stem: str, file: Optional[str] = None) -> str:
-    """A preset as `<form label> (<file stem>)`; the file defaults to the stem."""
-    label = _PRESET_LABELS.get(stem)
-    return f"{label} ({file or stem})" if label else file or stem
 
 
 def spec_document(steps: Sequence[StepRequest]) -> Dict[str, Any]:

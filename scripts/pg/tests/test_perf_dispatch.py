@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import unittest
 from io import StringIO
@@ -13,8 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from pg import cli, perf_dispatch  # noqa: E402
 from pg.paths import PERF_JOBS_DIR  # noqa: E402
-from pg.perf_dispatch import INPUTS, env_name, normalize  # noqa: E402
-from pg.perf_spec import PRESET, StepRequest, spec_document  # noqa: E402
+from pg.perf_dispatch import INPUTS, LOADS, env_name, normalize  # noqa: E402
+from pg.perf_forms import standalone, workflow_label, workflows
+from pg.perf_spec import BASELINE, QUICK, StepRequest, spec_document  # noqa: E402
 from pg.perf_workflow import (  # noqa: E402
     RUNNER_WARNING,
     StepRecord,
@@ -25,13 +25,11 @@ from pg.perf_workflow import (  # noqa: E402
 from punch.catalog import load_catalog  # noqa: E402
 
 CATALOG = load_catalog(PERF_JOBS_DIR)
-PRESETS_OFFERED = "use one of: 1 journey, 5 journeys, 1 user for 5 minutes, 5 users for 5 minutes"
 STATUS_WORKFLOW = "http-cart -> http-orders -> http-orders-status"
-STATUS_WORKLOAD = "Custom: custom/status-regression.json"
 
 
-def request(kind: str, selection: str, workload: str, sizing: str = "true") -> dict:
-    return {"kind": kind, "selection": selection, "workload": workload, "sizing": sizing}
+def request(kind: str, selection: str, load: str) -> dict:
+    return {"kind": kind, "selection": selection, "load": load}
 
 
 def environ(values: dict, **extra: str) -> dict:
@@ -51,67 +49,29 @@ def environ(values: dict, **extra: str) -> dict:
 
 
 class NormalizeTests(unittest.TestCase):
-    def test_the_four_inputs_travel_as_upper_snake_case_env(self) -> None:
-        self.assertEqual(INPUTS, ("kind", "selection", "workload", "sizing"))
+    def test_the_three_inputs_travel_as_upper_snake_case_env(self) -> None:
+        self.assertEqual(INPUTS, ("kind", "selection", "load"))
+        self.assertEqual(LOADS, ("quick", "baseline"))
         self.assertEqual(
-            [env_name(name) for name in INPUTS],
-            ["PERF_KIND", "PERF_SELECTION", "PERF_WORKLOAD", "PERF_SIZING"],
+            [env_name(name) for name in INPUTS], ["PERF_KIND", "PERF_SELECTION", "PERF_LOAD"]
         )
 
-    def test_a_single_run_gives_its_only_step_the_workload(self) -> None:
-        steps, errors = normalize(request("job", "http-purchase", "1 journey"), CATALOG)
-        self.assertEqual(errors, [])
-        self.assertEqual(
-            spec_document(steps)["steps"],
-            [{"job": "http-purchase", "load": {"mode": "preset", "value": "1-iteration"}}],
-        )
-
-    def test_a_two_step_workflow_gives_the_workload_to_the_last_step_only(self) -> None:
-        steps, errors = normalize(
-            request("workflow", "http-cart -> http-orders", "5 users for 5 minutes"), CATALOG
-        )
-        self.assertEqual(errors, [])
-        self.assertEqual(
-            spec_document(steps)["steps"],
-            [
-                {"job": "http-cart", "load": {"mode": "auto"}},
-                {"job": "http-orders", "load": {"mode": "preset", "value": "5-vu-5m"}},
-            ],
-        )
-
-    def test_data_sizing_plans_the_same_steps_as_a_local_workflow(self) -> None:
-        cases = {
-            "http-cart -> http-orders": ["http-cart", "http-orders:5-iterations"],
-            STATUS_WORKFLOW: ["http-cart", "http-orders", "http-orders-status:5-iterations"],
-        }
-        for selection, local in cases.items():
-            with self.subTest(selection=selection):
-                steps, errors = normalize(request("workflow", selection, "5 journeys"), CATALOG)
+    def test_a_job_gives_its_only_step_the_load(self) -> None:
+        for load, mode in (("quick", QUICK), ("baseline", BASELINE)):
+            with self.subTest(load=load):
+                steps, errors = normalize(request("job", "http-purchase", load), CATALOG)
                 self.assertEqual(errors, [])
-                self.assertEqual(steps, parse_steps(local))
-        # Each earlier step is sized for the step after it; only the last runs the workload.
-        plan = plan_workflow(parse_steps(cases[STATUS_WORKFLOW]), CATALOG)
-        self.assertEqual(
-            [step.label() for step in plan.steps],
-            [
-                "auto: sized for step 2 (7 iterations, 1 VU)",
-                "auto: sized for step 3 (6 iterations, 1 VU)",
-                "5 journeys (5-iterations)",
-            ],
-        )
+                self.assertEqual(steps, [StepRequest("http-purchase", mode)])
 
-    def test_without_data_sizing_every_step_runs_the_workload(self) -> None:
-        steps, errors = normalize(
-            request("workflow", STATUS_WORKFLOW, "5 journeys", sizing="false"), CATALOG
-        )
+    def test_workflow_quick_runs_quick_on_every_step(self) -> None:
+        steps, errors = normalize(request("workflow", STATUS_WORKFLOW, "quick"), CATALOG)
         self.assertEqual(errors, [])
-        load = {"mode": "preset", "value": "5-iterations"}
         self.assertEqual(
             spec_document(steps)["steps"],
             [
-                {"job": "http-cart", "load": load},
-                {"job": "http-orders", "load": load},
-                {"job": "http-orders-status", "load": load},
+                {"job": "http-cart", "load": {"mode": "quick"}},
+                {"job": "http-orders", "load": {"mode": "quick"}},
+                {"job": "http-orders-status", "load": {"mode": "quick"}},
             ],
         )
         result = plan_workflow(steps, CATALOG)
@@ -120,53 +80,23 @@ class NormalizeTests(unittest.TestCase):
         # Unsized writers still write the datasets their readers read.
         self.assertEqual([step.produce for step in result.steps], [["carts"], ["orders"], []])
 
-    def test_data_sizing_does_not_change_a_single_job(self) -> None:
-        for sizing in ("true", "false"):
-            with self.subTest(sizing=sizing):
-                steps, errors = normalize(
-                    request("job", "http-purchase", "1 journey", sizing), CATALOG
-                )
-                self.assertEqual(errors, [])
-                self.assertEqual(steps, [StepRequest("http-purchase", PRESET, "1-iteration")])
-
-    def test_data_sizing_is_true_or_false(self) -> None:
-        for sizing in ("", "yes", "True", "0"):
-            with self.subTest(sizing=sizing):
-                steps, errors = normalize(
-                    request("workflow", "http-cart -> http-orders", "5 journeys", sizing), CATALOG
-                )
-                self.assertEqual(steps, [])
-                self.assertEqual(errors, [f"data sizing {sizing!r} must be true or false"])
-
-    def test_a_three_step_workflow_with_a_custom_workload_writes_two_auto_producers(self) -> None:
-        steps, errors = normalize(request("workflow", STATUS_WORKFLOW, STATUS_WORKLOAD), CATALOG)
+    def test_workflow_baseline_sizes_earlier_steps_for_the_last_baseline(self) -> None:
+        steps, errors = normalize(request("workflow", STATUS_WORKFLOW, "baseline"), CATALOG)
         self.assertEqual(errors, [])
         self.assertEqual(
-            spec_document(steps),
-            {
-                "version": 2,
-                "steps": [
-                    {"job": "http-cart", "load": {"mode": "auto"}},
-                    {"job": "http-orders", "load": {"mode": "auto"}},
-                    {
-                        "job": "http-orders-status",
-                        "load": {"mode": "custom", "path": "custom/status-regression.json"},
-                    },
-                ],
-            },
+            steps,
+            [
+                StepRequest("http-cart"),
+                StepRequest("http-orders"),
+                StepRequest("http-orders-status", BASELINE),
+            ],
         )
-
-    def test_a_custom_workload_sizes_both_producers_when_planned(self) -> None:
-        steps, _ = normalize(request("workflow", STATUS_WORKFLOW, STATUS_WORKLOAD), CATALOG)
         result = plan_workflow(steps, CATALOG)
         self.assertEqual(result.errors, [])
-        cart, orders, _status = result.steps
-        # 2 VUs x 10 per-VU iterations = 20 rows; +15% margin = 23; cart: 23 x 1.15 -> 27.
-        self.assertEqual((orders.sizing.iterations, orders.sized_for), (23, 3))
-        self.assertEqual((cart.sizing.iterations, cart.sized_for), (27, 2))
+        self.assertEqual([step.sized_for for step in result.steps], [2, 3, None])
 
     def test_a_single_run_of_a_consumer_names_its_producers(self) -> None:
-        _steps, errors = normalize(request("job", "http-orders", "1 journey"), CATALOG)
+        _steps, errors = normalize(request("job", "http-orders", "quick"), CATALOG)
         self.assertEqual(
             errors,
             [
@@ -176,123 +106,45 @@ class NormalizeTests(unittest.TestCase):
         )
 
     def test_an_unknown_or_stale_workflow_is_rejected(self) -> None:
-        steps, errors = normalize(
-            request("workflow", "http-orders -> http-cart", "5 journeys"), CATALOG
-        )
+        steps, errors = normalize(request("workflow", "http-orders -> http-cart", "quick"), CATALOG)
         self.assertEqual(steps, [])
         self.assertEqual(len(errors), 1)
         self.assertRegex(
             errors[0], r"^unknown or stale workflow 'http-orders -> http-cart'; use one of: "
         )
 
-    def test_an_old_label_an_internal_value_or_a_recased_label_is_not_a_workload(self) -> None:
-        for label in (
-            "Auto (data-size producer; default otherwise)",
-            "Custom config",
-            "5-vu-5m",
-            "1 Journey",
-            " 1 journey",
-            "",
-        ):
-            with self.subTest(label=label):
-                steps, errors = normalize(request("job", "http-purchase", label), CATALOG)
+    def test_unknown_load_is_rejected(self) -> None:
+        for load in ("default", "auto", "5-vu-5m", "1 journey", "Quick", " quick", ""):
+            with self.subTest(load=load):
+                steps, errors = normalize(request("job", "http-purchase", load), CATALOG)
                 self.assertEqual(steps, [])
-                self.assertEqual(len(errors), 1)
-                self.assertTrue(
-                    errors[0].startswith(f"unknown or stale workload {label!r}; {PRESETS_OFFERED}"),
-                    errors[0],
-                )
+                self.assertEqual(errors, [f"unknown load {load!r}; use quick or baseline"])
 
-    def test_a_custom_label_for_a_file_the_form_does_not_offer_is_not_resolved(self) -> None:
-        for label in (
-            "Custom: 1-iteration.json",
-            "Custom: custom/missing.json",
-            "Custom: custom/../1-iteration.json",
-            "Custom:custom/status-regression.json",
-        ):
-            with self.subTest(label=label):
-                steps, errors = normalize(request("job", "http-purchase", label), CATALOG)
-                self.assertEqual(steps, [])
-                self.assertEqual(len(errors), 1)
-                self.assertTrue(
-                    errors[0].startswith(f"unknown or stale workload {label!r}; {PRESETS_OFFERED}"),
-                    errors[0],
-                )
-
-    def test_a_listed_custom_workload_that_escapes_through_a_symlink_is_rejected(self) -> None:
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            options = root / "options"
-            (options / "custom").mkdir(parents=True)
-            (root / "outside.json").write_text("{}", encoding="utf-8")
-            os.symlink(root / "outside.json", options / "custom" / "link.json")
-            steps, errors = normalize(
-                request("job", "http-purchase", "Custom: custom/link.json"), CATALOG, options
-            )
-        self.assertEqual(steps, [])
-        self.assertEqual(
-            errors,
-            [
-                "workload 'Custom: custom/link.json': custom config 'custom/link.json' resolves "
-                "outside tests/performance/k6/options/"
-            ],
-        )
-
-    def test_selection_and_workload_errors_are_reported_together(self) -> None:
+    def test_selection_and_load_errors_are_reported_together(self) -> None:
         _steps, errors = normalize(request("job", "nope", "nope"), CATALOG)
         self.assertEqual(len(errors), 2)
         self.assertTrue(errors[0].startswith("unknown job 'nope'"), errors[0])
-        self.assertTrue(errors[1].startswith("unknown or stale workload 'nope'"), errors[1])
+        self.assertTrue(errors[1].startswith("unknown load 'nope'"), errors[1])
 
     def test_an_unknown_kind_is_rejected(self) -> None:
-        _steps, errors = normalize(request("graph", "http-purchase", "1 journey"), CATALOG)
+        _steps, errors = normalize(request("graph", "http-purchase", "quick"), CATALOG)
         self.assertEqual(errors, ["unknown kind 'graph'; use job or workflow"])
 
-    def test_a_workload_the_planner_refuses_passes_normalization_and_fails_the_plan(self) -> None:
-        cases = {
-            (
-                "job",
-                "browser-cart",
-                STATUS_WORKLOAD,
-            ): "step 1 browser-cart: custom: custom/status-regression.json must set "
-            "options.browser.type on every scenario",
-            (
-                "job",
-                "browser-cart",
-                "5 users for 5 minutes",
-            ): "step 1 browser-cart: a browser job has no 5 users for 5 minutes "
-            "(5-vu-5m) preset",
-            (
-                "workflow",
-                "browser-purchase -> http-orders-status",
-                "5 users for 5 minutes",
-            ): "step 1 browser-purchase: sized for step 2 http-orders-status at 5 users for "
-            "5 minutes (5-vu-5m), it needs 81 browser VUs; the cap is 4",
-        }
-        for (kind, selection, workload), message in cases.items():
-            with self.subTest(selection=selection, workload=workload):
-                steps, errors = normalize(request(kind, selection, workload), CATALOG)
-                self.assertEqual(errors, [])
-                plan_errors = plan_workflow(steps, CATALOG).errors
-                self.assertEqual(len(plan_errors), 1)
-                self.assertTrue(plan_errors[0].startswith(message), plan_errors[0])
-
-    def test_without_data_sizing_a_browser_producer_refuses_a_5_minute_workload(self) -> None:
-        steps, errors = normalize(
-            request(
-                "workflow", "browser-cart -> http-orders", "5 users for 5 minutes", sizing="false"
-            ),
-            CATALOG,
-        )
-        self.assertEqual(errors, [])
-        plan_errors = plan_workflow(steps, CATALOG).errors
-        self.assertEqual(len(plan_errors), 1)
-        self.assertTrue(
-            plan_errors[0].startswith(
-                "step 1 browser-cart: a browser job has no 5 users for 5 minutes (5-vu-5m) preset"
-            ),
-            plan_errors[0],
-        )
+    def test_every_offered_selection_and_load_plans(self) -> None:
+        kept, _ = workflows(CATALOG)
+        for load in LOADS:
+            for name in standalone(CATALOG):
+                with self.subTest(job=name, load=load):
+                    steps, errors = normalize(request("job", name, load), CATALOG)
+                    self.assertEqual(errors, [])
+                    self.assertEqual(plan_workflow(steps, CATALOG).errors, [])
+            for path in kept:
+                with self.subTest(workflow=path, load=load):
+                    steps, errors = normalize(
+                        request("workflow", workflow_label(path), load), CATALOG
+                    )
+                    self.assertEqual(errors, [])
+                    self.assertEqual(plan_workflow(steps, CATALOG).errors, [])
 
 
 class DispatchTests(unittest.TestCase):
@@ -318,21 +170,19 @@ class DispatchTests(unittest.TestCase):
         return json.loads((self.dir / name).read_text(encoding="utf-8"))
 
     def dispatch_job(self) -> None:
-        values = request("job", "http-purchase", "1 journey")
+        values = request("job", "http-purchase", "quick")
         self.assertEqual(perf_dispatch.dispatch(environ(values), self.dir), 0)
 
     def test_a_valid_dispatch_writes_request_spec_record_and_outputs(self) -> None:
-        values = request("workflow", "browser-cart -> http-orders", "1 journey")
-        # A leftover per-step value is not one of the four inputs and must not be copied.
+        values = request("workflow", "browser-cart -> http-orders", "baseline")
+        # A leftover per-step value is not one of the three inputs and must not be copied.
         env = environ(values, GITHUB_OUTPUT=str(self.output), PERF_LOAD_1="old-form-value")
         code = perf_dispatch.dispatch(env, self.dir)
         self.assertEqual(code, 0)
         self.assertEqual(self.read("request.json"), values)
         self.assertEqual(
             self.read("spec.json"),
-            spec_document(
-                [StepRequest("browser-cart"), StepRequest("http-orders", PRESET, "1-iteration")]
-            ),
+            spec_document([StepRequest("browser-cart"), StepRequest("http-orders", BASELINE)]),
         )
         self.assertEqual((self.dir / "spec.json").stat().st_mode & 0o222, 0)
         record = self.read("dispatch.json")
@@ -364,7 +214,7 @@ class DispatchTests(unittest.TestCase):
             self.assertNotIn("old-form-value", text)
 
     def test_a_rejected_dispatch_writes_no_spec_and_annotates(self) -> None:
-        values = request("workflow", "nope", "5 journeys")
+        values = request("workflow", "nope", "quick")
         env = environ(values, GITHUB_OUTPUT=str(self.output))
         with patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
             self.assertEqual(perf_dispatch.dispatch(env, self.dir), 1)
@@ -388,7 +238,7 @@ class DispatchTests(unittest.TestCase):
 
     def test_a_new_dispatch_clears_workflow_evidence_from_an_earlier_run(self) -> None:
         write_evidence(plan_workflow(parse_steps(["http-cart"]), CATALOG), None, self.workflow)
-        bad = request("job", "http-orders", "1 journey")
+        bad = request("job", "http-orders", "quick")
         self.assertEqual(
             perf_dispatch.dispatch(environ(bad), self.dir, workflow_dir=self.workflow), 1
         )
@@ -402,18 +252,16 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(self.read("dispatch.json")["stage"], "stack")
         self.assertEqual(perf_dispatch.stage("teleport", self.dir), 1)
 
-    def test_an_unknown_workload_is_rejected_before_docker_and_recorded(self) -> None:
+    def test_an_unknown_load_is_rejected_before_docker_and_recorded(self) -> None:
         values = request("workflow", "http-cart -> http-orders", "Custom config")
         self.assertEqual(perf_dispatch.dispatch(environ(values), self.dir), 1)
         self.assertFalse((self.dir / "spec.json").exists())
         self.assertEqual(self.read("request.json"), values)
-        self.assertRegex(
-            self.read("dispatch.json")["errors"][0], r"^unknown or stale workload 'Custom config'"
-        )
+        self.assertRegex(self.read("dispatch.json")["errors"][0], r"^unknown load 'Custom config'")
         self.assertEqual(self.finalize("failure"), 0)
         self.assertEqual(self.read("dispatch.json")["status"], "rejected")
         self.assertTrue(self.summary().startswith("## Rejected: `http-cart -> http-orders`"))
-        self.assertIn("unknown or stale workload 'Custom config'", self.summary())
+        self.assertIn("unknown load 'Custom config'", self.summary())
 
     # --- finalize ---------------------------------------------------------
 
@@ -432,14 +280,14 @@ class DispatchTests(unittest.TestCase):
         write_evidence(plan, [record], self.workflow)
 
     def finalize(self, job: str) -> int:
-        env = environ(request("job", "http-purchase", "1 journey"), PERF_JOB_STATUS=job)
+        env = environ(request("job", "http-purchase", "quick"), PERF_JOB_STATUS=job)
         return perf_dispatch.finalize(env, self.dir, self.workflow)
 
     def summary(self) -> str:
         return (self.dir / "summary.md").read_text(encoding="utf-8")
 
     def test_a_rejected_dispatch_finalizes_as_rejected(self) -> None:
-        perf_dispatch.dispatch(environ(request("job", "nope", "1 journey")), self.dir)
+        perf_dispatch.dispatch(environ(request("job", "nope", "quick")), self.dir)
         self.assertEqual(self.finalize("failure"), 0)
         self.assertEqual(self.read("dispatch.json")["status"], "rejected")
         self.assertTrue(self.summary().startswith("## Rejected: `nope`"))
@@ -519,7 +367,7 @@ class DispatchTests(unittest.TestCase):
     def test_finalize_reads_the_workflow_directory_that_dispatch_clears(self) -> None:
         self.dispatch_job()
         self.workflow_evidence(passed=False)
-        env = environ(request("job", "http-purchase", "1 journey"), PERF_JOB_STATUS="failure")
+        env = environ(request("job", "http-purchase", "quick"), PERF_JOB_STATUS="failure")
         self.assertEqual(perf_dispatch.finalize(env, self.dir), 0)
         self.assertTrue(self.summary().startswith("## Failed at step 1 http-purchase"))
 

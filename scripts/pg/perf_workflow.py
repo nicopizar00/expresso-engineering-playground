@@ -57,7 +57,6 @@ from pg.perf_spec import (
     StepRequest,
     custom_config_path,
     load_spec,
-    preset_name,
 )
 
 # pg.paths initializes PUNCH_SRC before these public Punch imports.
@@ -230,7 +229,7 @@ class Step:
             return mode
         if mode == PRESET:
             # A browser step names the `-browser` twin it runs.
-            return preset_name(self.request.value or "", self.load.config.stem)
+            return self.load.config.stem
         if self.sizing is not None:
             return (
                 f"auto: sized for step {self.sized_for} "
@@ -274,8 +273,8 @@ def _preset_load(job: K6Job, stem: str, options_dir: Path) -> Load:
     twin = options_dir / f"{stem}{BROWSER_SUFFIX}.json"
     if not twin.is_file():
         raise LoadError(
-            f"a browser job has no {preset_name(stem)} preset; use one of: "
-            f"{', '.join(preset_name(shape) for shape in browser_shapes(options_dir))}"
+            f"a browser job has no {stem} preset; use one of: "
+            f"{', '.join(browser_shapes(options_dir))}"
         )
     return config_load(twin)
 

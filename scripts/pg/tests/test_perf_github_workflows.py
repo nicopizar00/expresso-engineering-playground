@@ -17,7 +17,6 @@ from pg.perf_forms import (  # noqa: E402
     standalone,
     workflow_label,
     workflows,
-    workloads,
 )
 from punch.catalog import load_catalog  # noqa: E402
 
@@ -58,20 +57,26 @@ class FormTests(unittest.TestCase):
                     render(text, blocks, path.name), text, "run ./dev perf:forms --write"
                 )
 
-    def test_the_job_form_has_a_job_and_a_workload(self) -> None:
+    def test_the_job_form_has_a_job_and_a_load(self) -> None:
         form = load("perf-job.yml")
         # PyYAML reads the bare `on` key as the boolean True.
         self.assertEqual(list(form[True]), ["workflow_dispatch"])
         inputs = form[True]["workflow_dispatch"]["inputs"]
-        self.assertEqual(list(inputs), ["job", "workload"])
+        self.assertEqual(list(inputs), ["job", "load"])
         self.assertEqual(inputs["job"]["options"], standalone(CATALOG))
         self.assertIn(inputs["job"]["default"], inputs["job"]["options"])
-        self.assertEqual(inputs["workload"]["type"], "choice")
-        self.assertTrue(inputs["workload"]["description"].startswith("Workload"))
-        self.assertEqual(inputs["workload"]["options"], workloads())
-        self.assertEqual(inputs["workload"]["default"], "1 journey")
-        for name in ("github.actor", "inputs.job", "inputs.workload"):
-            self.assertIn(name, form["run-name"])
+        self.assertEqual(
+            {key: inputs["load"][key] for key in ("type", "options", "default")},
+            {"type": "choice", "options": ["quick", "baseline"], "default": "quick"},
+        )
+        self.assertEqual(
+            inputs["load"]["description"],
+            "Load: quick runs 5 iterations; baseline runs the job's own profile",
+        )
+        self.assertEqual(
+            form["run-name"],
+            "perf-job: ${{ inputs.job }} (${{ inputs.load }}) by @${{ github.actor }}",
+        )
         self.assertEqual(form["permissions"], {"contents": "read"})
         job = form["jobs"]["run"]
         self.assertEqual(job["uses"], EXECUTE)
@@ -80,29 +85,31 @@ class FormTests(unittest.TestCase):
             {
                 "kind": "job",
                 "selection": expression("inputs.job"),
-                "workload": expression("inputs.workload"),
+                "load": expression("inputs.load"),
             },
         )
 
-    def test_the_workflow_form_has_a_workflow_a_workload_and_data_sizing(self) -> None:
+    def test_the_workflow_form_has_a_workflow_and_a_load(self) -> None:
         form = load("perf-workflow.yml")
         self.assertEqual(list(form[True]), ["workflow_dispatch"])
         inputs = form[True]["workflow_dispatch"]["inputs"]
-        self.assertEqual(list(inputs), ["workflow", "workload", "sizing"])
+        self.assertEqual(list(inputs), ["workflow", "load"])
         kept, _ = workflows(CATALOG)
         self.assertEqual(inputs["workflow"]["options"], [workflow_label(path) for path in kept])
         self.assertIn(inputs["workflow"]["default"], inputs["workflow"]["options"])
-        workload = inputs["workload"]
-        self.assertEqual(workload["type"], "choice")
-        self.assertTrue(workload["description"].startswith("Workload"))
-        self.assertEqual(workload["options"], workloads())
-        self.assertEqual([o for o in workload["options"] if o.startswith("Auto")], [])
-        self.assertEqual(workload["default"], "5 journeys")
-        sizing = inputs["sizing"]
-        self.assertEqual((sizing["type"], sizing["default"]), ("boolean", True))
-        self.assertTrue(sizing["description"].startswith("Data sizing"))
-        for name in ("github.actor", "inputs.workflow", "inputs.workload", "inputs.sizing"):
-            self.assertIn(name, form["run-name"])
+        self.assertEqual(
+            {key: inputs["load"][key] for key in ("type", "options", "default")},
+            {"type": "choice", "options": ["quick", "baseline"], "default": "quick"},
+        )
+        self.assertEqual(
+            inputs["load"]["description"],
+            "Load: quick runs 5 iterations on every step with no data sizing; baseline sizes "
+            "each earlier step for the last step's baseline, then runs it",
+        )
+        self.assertEqual(
+            form["run-name"],
+            "perf-workflow: ${{ inputs.workflow }} (${{ inputs.load }}) by @${{ github.actor }}",
+        )
         self.assertEqual(form["permissions"], {"contents": "read"})
         job = form["jobs"]["run"]
         self.assertEqual(job["uses"], EXECUTE)
@@ -111,10 +118,16 @@ class FormTests(unittest.TestCase):
             {
                 "kind": "workflow",
                 "selection": expression("inputs.workflow"),
-                "workload": expression("inputs.workload"),
-                "sizing": expression("inputs.sizing"),
+                "load": expression("inputs.load"),
             },
         )
+
+    def test_the_forms_carry_no_workload_or_sizing_input_or_marker(self) -> None:
+        for name in ("perf-job.yml", "perf-workflow.yml", "_perf-execute.yml"):
+            with self.subTest(form=name):
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                for word in ("workload", "sizing:", "inputs.sizing", "PERF_SIZING", "Custom:"):
+                    self.assertNotIn(word, text)
 
 
 class ExecuteTests(unittest.TestCase):
@@ -129,20 +142,15 @@ class ExecuteTests(unittest.TestCase):
     def index(self, name: str) -> int:
         return self.steps.index(self.step(name))
 
-    def test_it_is_callable_only_with_three_string_inputs_and_data_sizing(self) -> None:
+    def test_it_is_callable_only_with_three_string_inputs(self) -> None:
         self.assertEqual(list(self.workflow[True]), ["workflow_call"])
         inputs = self.workflow[True]["workflow_call"]["inputs"]
-        self.assertEqual(list(inputs), ["kind", "selection", "workload", "sizing"])
+        self.assertEqual(list(inputs), ["kind", "selection", "load"])
         self.assertEqual(list(inputs), list(INPUTS))
-        for name in ("kind", "selection", "workload"):
+        for name in INPUTS:
             with self.subTest(input=name):
                 self.assertEqual(inputs[name]["type"], "string")
                 self.assertTrue(inputs[name]["required"])
-        # perf-job.yml leaves it out: one step has nothing to size.
-        self.assertEqual(
-            {key: inputs["sizing"][key] for key in ("type", "required", "default")},
-            {"type": "boolean", "required": False, "default": True},
-        )
 
     def test_one_read_only_job_bounded_to_an_hour(self) -> None:
         self.assertEqual(list(self.workflow["jobs"]), ["execute"])
