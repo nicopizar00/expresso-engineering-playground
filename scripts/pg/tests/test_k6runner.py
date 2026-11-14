@@ -71,7 +71,7 @@ class RunK6Tests(unittest.TestCase):
         self.assertEqual(run_k6("http-purchase"), 0)
         args = self.fake_docker_args()
         self.assertNotIn("--config", args)
-        self.assertIn("PUNCH_LOAD_EXECUTOR=per-vu-iterations", " ".join(args))
+        self.assertNotIn("PUNCH_LOAD", " ".join(args))
 
     def test_run_k6_rejects_an_unknown_config_before_docker(self) -> None:
         with patch("sys.stdout", StringIO()):
