@@ -183,6 +183,40 @@ class RunK6Tests(unittest.TestCase):
         self.assertFalse(self.fake_args_path.exists())
         self.assertIn("browser-cart, http-cart (--produce carts)", out.getvalue() + err.getvalue())
 
+    def _shortfall_output(self, rows: int) -> tuple[str, str]:
+        """Run http-orders --quick (5 rows) over a carts file of `rows` rows; return the
+        output printed before the Docker confirmation and the whole output."""
+        seen: list[str] = []
+        out = StringIO()
+
+        def confirm(*_args, **_kwargs) -> bool:
+            seen.append(out.getvalue())
+            return True
+
+        with (
+            patch("pg.k6runner.execute_job") as execute_mock,
+            patch("pg.k6runner.confirm_docker_run", side_effect=confirm),
+            patch("pg.k6runner.data_row_count", return_value=rows),
+            patch("sys.stdout", out),
+        ):
+            execute_mock.return_value = ExecutionResult("http-orders", (), 0, True, None)
+            self.assertEqual(execute_k6("http-orders", ["--quick"])[0], 0)
+        return seen[0], out.getvalue()
+
+    def test_load_reading_more_rows_than_a_dataset_holds_warns_before_docker(self) -> None:
+        before, _ = self._shortfall_output(3)
+        self.assertIn(
+            '! http-orders reads "carts" (3 rows) but its quick load reads up to 5; rows repeat',
+            before,
+        )
+        self.assertNotIn("[punch] warning", before)
+
+    def test_enough_or_absent_rows_print_no_shortfall_warning(self) -> None:
+        for rows in (5, 0):
+            with self.subTest(rows=rows):
+                _, output = self._shortfall_output(rows)
+                self.assertNotIn("rows repeat", output)
+
     def test_malformed_job_fails_before_docker(self) -> None:
         (self.root / "malformed.yaml").write_text("not: a-job\n", encoding="utf-8")
         with patch("pg.k6runner.PERF_JOBS_DIR", self.root):

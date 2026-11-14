@@ -27,6 +27,7 @@ from punch.execution import (
     confirm_delete_consumed,
     confirm_docker_run,
     data_environment,
+    data_row_count,
     execute_job,
     required_data_paths,
     resolve_data_args,
@@ -34,6 +35,7 @@ from punch.execution import (
 )
 from punch.job import JobError, K6Job, load_job
 from punch.load import LoadError, add_load_arguments, load_from_arguments, load_summary
+from punch.sizing import dataset_shortfall_warnings
 
 
 def default_base_url(port: int = BFF_PORT) -> str:
@@ -162,6 +164,17 @@ def execute_k6(
         print()
 
     _announce_data(job, catalog, produce)
+    # An absent or empty dataset fails Punch's preflight instead.
+    row_counts = {
+        dataset: data_row_count(path)
+        for dataset, path in required_data_paths(job, overrides).items()
+    }
+    existing = {dataset: rows for dataset, rows in row_counts.items() if rows > 0}
+    shortfalls = dataset_shortfall_warnings(job, load, existing)
+    for line in shortfalls:
+        warn(line.removeprefix("[punch] warning: "))
+    if shortfalls:
+        print()
     command = build_compose_run_command(
         job,
         environment,
