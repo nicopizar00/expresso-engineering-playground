@@ -10,7 +10,7 @@ spec:
   entrypoint: main
   arguments:
     parameters:
-      - { name: config, value: 5-iterations }
+      - { name: config, value: "" }
       - { name: produce, value: "" }
       - { name: base-url, value: "http://bff.mini-commerce.svc.cluster.local:3001" }
       - { name: extra-env, value: "" }

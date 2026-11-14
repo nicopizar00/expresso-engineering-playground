@@ -55,10 +55,16 @@ class ThinTemplateParityTests(unittest.TestCase):
     def test_options_configmap_carries_every_preset(self) -> None:
         generators = _load(PUNCH_DIR / "kustomization.yaml")["configMapGenerator"]
         options = next(g for g in generators if g["name"] == "punch-k6-options")
-        self.assertEqual(
-            {Path(f).name for f in options["files"]},
-            {p.name for p in PERF_OPTIONS_DIR.glob("*.json")},
-        )
+        keys = {f.split("=", 1)[0] if "=" in f else Path(f).name for f in options["files"]}
+        expected = {p.name for p in PERF_OPTIONS_DIR.glob("*.json")}
+        expected |= {f"baseline-{p.stem}.json" for p in PERF_JOBS_DIR.glob("*.yaml")}
+        self.assertEqual(keys, expected)
+        for entry in options["files"]:
+            if "=" in entry:
+                key, path = entry.split("=", 1)
+                target = (PUNCH_DIR / path).resolve()
+                self.assertTrue(target.is_file(), entry)
+                self.assertEqual(target.name, key.removeprefix("baseline-"))
 
     def test_thin_templates_match_their_punch_job(self) -> None:
         catalog = load_catalog(PERF_JOBS_DIR)
@@ -80,7 +86,7 @@ class ThinTemplateParityTests(unittest.TestCase):
                 self.assertEqual(
                     _named(spec["arguments"]["parameters"]),
                     {
-                        "config": job.k6_config.stem,
+                        "config": "",
                         "produce": "",
                         "base-url": BASE_URLS[job.compose_service],
                         "extra-env": "",

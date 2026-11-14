@@ -15,11 +15,14 @@ import os
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from pg import k8s
 from pg.ansi import bold, fail, header, info, pass_, warn
 from pg.paths import K8S_DIR, PERF_JOBS_DIR, PERF_OPTIONS_DIR, REPO_ROOT
+
+if TYPE_CHECKING:
+    from punch.job import K6Job
 
 PERF_DIR = K8S_DIR / "perf"
 NAMESPACE = "punch"
@@ -126,12 +129,10 @@ def up(args: Sequence[str]) -> int:
 
 def parse_run_args(name: str, args: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog=f"./dev perf:{name} --runtime k8s")
-    parser.add_argument(
-        "--config",
-        default=None,
-        metavar="PRESET",
-        help="k6 options preset from tests/performance/k6/options/ (default: the job's).",
-    )
+    # Punch's load module is a perf-only dependency; import it lazily.
+    from punch.load import add_load_arguments
+
+    add_load_arguments(parser)
     parser.add_argument(
         "--produce",
         action="append",
@@ -148,17 +149,44 @@ def parse_run_args(name: str, args: Sequence[str]) -> argparse.Namespace:
     return parser.parse_args(list(args))
 
 
-def resolve_preset(value: Optional[str]) -> Optional[str]:
-    """k8s runs mount presets from the punch-k6-options ConfigMap, so only
-    preset names work — not the file paths compose accepts."""
-    if value is None:
+COMPOSE_ONLY = (
+    "load parameters are compose-only; on k8s use --config <preset>, --baseline, or --quick"
+)
+
+
+def resolve_k8s_load(parsed: argparse.Namespace, job: K6Job) -> Optional[str]:
+    """The punch-k6-options ConfigMap key for the requested load, or None for
+    k6's default. k8s runs mount presets from the ConfigMap, so only preset
+    names work, not the file paths compose accepts."""
+    from punch.load import VALUES
+
+    if parsed.executor is not None or any(
+        getattr(parsed, value.flag[2:].replace("-", "_")) is not None for value in VALUES
+    ):
+        raise ValueError(COMPOSE_ONLY)
+    quick = parsed.quick
+    baseline = parsed.baseline
+    value = parsed.config
+    if value == "default":
         return None
-    if not (PERF_OPTIONS_DIR / f"{value}.json").is_file():
-        raise ValueError(
-            f'unknown preset "{value}"; on k8s --config takes a preset name from '
-            "tests/performance/k6/options/"
-        )
-    return value
+    if value == "quick":
+        quick = True
+    elif value == "baseline":
+        baseline = True
+    elif value is not None:
+        if not (PERF_OPTIONS_DIR / f"{value}.json").is_file():
+            raise ValueError(
+                f'unknown preset "{value}"; on k8s --config takes a preset name from '
+                "tests/performance/k6/options/"
+            )
+        return value
+    if baseline:
+        if job.k6_baseline is None:
+            raise ValueError(f"job {job.name} declares no spec.k6.baseline")
+        return f"baseline-{job.name}"
+    if quick:
+        return "5-iterations-browser" if job.compose_service == "k6-browser" else "5-iterations"
+    return None
 
 
 def extra_env(forward: Sequence[str], environ: Mapping[str, str]) -> List[str]:
@@ -336,7 +364,7 @@ def run_job(name: str, args: Sequence[str]) -> int:
 
         job = load_job(PERF_JOBS_DIR / f"{name}.yaml")
         produce = validate_produce(job, parsed.produce)
-        config = resolve_preset(parsed.config)
+        config = resolve_k8s_load(parsed, job)
         env_pairs = extra_env(job.forward_environment, os.environ)
     except ValueError as error:
         fail(f"Could not prepare k8s job {name}: {error}")
@@ -344,7 +372,7 @@ def run_job(name: str, args: Sequence[str]) -> int:
 
     header(f"Punch on Kubernetes — {name} (Argo Workflows)")
     info(f"Template: {NAMESPACE}/{name}")
-    info(f"Config  : {config or 'template default'}")
+    info(f"Config  : {config or 'default'}")
     if produce:
         info(f"Produce : {', '.join(produce)} → s3://{BUCKET}/datasets/")
     print()

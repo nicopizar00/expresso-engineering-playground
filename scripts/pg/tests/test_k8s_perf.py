@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +11,9 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from pg import cli, k8s, k8s_perf, perf  # noqa: E402
+from pg.paths import PERF_JOBS_DIR, PERF_OPTIONS_DIR  # noqa: E402
+from punch.job import load_job  # noqa: E402
+from punch.load import QUICK, scenario  # noqa: E402
 
 
 class PerfPlatformContractTests(unittest.TestCase):
@@ -95,14 +99,47 @@ class RuntimeSplitTests(unittest.TestCase):
 
 
 class RunInputTests(unittest.TestCase):
+    def _load(self, name: str, *args: str):
+        parsed = k8s_perf.parse_run_args(name, list(args))
+        return k8s_perf.resolve_k8s_load(parsed, load_job(PERF_JOBS_DIR / f"{name}.yaml"))
+
     def test_preset_names_resolve(self) -> None:
-        self.assertEqual(k8s_perf.resolve_preset("1-iteration"), "1-iteration")
-        self.assertIsNone(k8s_perf.resolve_preset(None))
+        self.assertEqual(self._load("http-cart", "--config", "1-iteration"), "1-iteration")
+        self.assertIsNone(self._load("http-cart"))
 
     def test_unknown_or_path_presets_are_rejected(self) -> None:
         for value in ("nope", "tests/performance/k6/options/1-iteration.json"):
             with self.subTest(value=value), self.assertRaises(ValueError):
-                k8s_perf.resolve_preset(value)
+                self._load("http-cart", "--config", value)
+
+    def test_named_configs_act_like_the_flags(self) -> None:
+        self.assertIsNone(self._load("http-cart", "--config", "default"))
+        self.assertEqual(self._load("http-cart", "--config", "quick"), "5-iterations")
+        self.assertEqual(self._load("http-cart", "--config", "baseline"), "baseline-http-cart")
+
+    def test_quick_maps_to_the_five_iteration_preset(self) -> None:
+        self.assertEqual(self._load("http-cart", "--quick"), "5-iterations")
+        self.assertEqual(self._load("browser-cart", "--quick"), "5-iterations-browser")
+
+    def test_baseline_maps_to_the_configmap_key(self) -> None:
+        self.assertEqual(self._load("http-cart", "--baseline"), "baseline-http-cart")
+
+    def test_parameters_are_compose_only(self) -> None:
+        for args in (("--executor", "constant-vus", "--vus", "3"),):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "compose-only"):
+                self._load("http-cart", *args)
+
+    def test_no_flag_sends_no_config_parameter(self) -> None:
+        manifest = k8s_perf.workflow_manifest(
+            "http-cart", config=None, produce=(), env_pairs=(), base_url=None
+        )
+        names = [p["name"] for p in manifest["spec"]["arguments"]["parameters"]]
+        self.assertNotIn("config", names)
+
+    def test_five_iteration_presets_equal_quick(self) -> None:
+        for stem, browser in (("5-iterations", False), ("5-iterations-browser", True)):
+            config = json.loads((PERF_OPTIONS_DIR / f"{stem}.json").read_text())
+            self.assertEqual(config["scenarios"]["default"], scenario(QUICK, browser=browser))
 
     def test_extra_env_forwards_set_names_except_base_url(self) -> None:
         environ = {
