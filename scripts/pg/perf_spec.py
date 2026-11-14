@@ -1,11 +1,19 @@
 """The versioned run spec: what `perf:dispatch` writes and `perf:workflow --spec` runs.
 
-A spec lists the active steps of one run, in order. Each step names a catalog
-job and one load:
+A spec (version 3) lists the active steps of one run, in order. Each step
+names a catalog job and one load:
 
-    {"mode": "auto"}                               sized for its reader, else the job's config
+    {"mode": "auto"}                               sized for its reader, else the job's baseline
+    {"mode": "default"}                            the job's default load
+    {"mode": "quick"}                              the job's quick load
+    {"mode": "baseline"}                           the job's baseline load
     {"mode": "preset", "value": "5-vu-5m"}         tests/performance/k6/options/<value>.json
     {"mode": "custom", "path": "custom/x.json"}    a committed JSON beneath that directory
+    {"mode": "parameters", "parameters": {"executor": "constant-vus", "vus": 5, "duration": "2m"}}
+
+A parameters load is an executor name plus string or integer values; this
+module checks that shape, and pg.perf_workflow checks the values through Punch.
+Versions 1 and 2 are no longer read.
 
 The GitHub forms name each preset by a workload label (PRESET_LABELS);
 messages name a preset by its label and its file, so both the forms and the
@@ -24,13 +32,25 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pg.paths import PERF_OPTIONS_DIR
 
-SPEC_VERSION = 2
+SPEC_VERSION = 3
 MAX_STEPS = 4
 AUTO = "auto"
+DEFAULT = "default"
+QUICK = "quick"
+BASELINE = "baseline"
 PRESET = "preset"
 CUSTOM = "custom"
-LOAD_MODES = (AUTO, PRESET, CUSTOM)
-_LOAD_KEYS = {AUTO: {"mode"}, PRESET: {"mode", "value"}, CUSTOM: {"mode", "path"}}
+PARAMETERS = "parameters"
+LOAD_MODES = (AUTO, DEFAULT, QUICK, BASELINE, PRESET, CUSTOM, PARAMETERS)
+_LOAD_KEYS = {
+    AUTO: {"mode"},
+    DEFAULT: {"mode"},
+    QUICK: {"mode"},
+    BASELINE: {"mode"},
+    PRESET: {"mode", "value"},
+    CUSTOM: {"mode", "path"},
+    PARAMETERS: {"mode", "parameters"},
+}
 OPTIONS_LABEL = "tests/performance/k6/options/"
 # GitHub form workload label -> preset stem; pg.perf_forms adds one
 # `Custom: <path>` workload per committed custom config.
@@ -55,6 +75,8 @@ class StepRequest:
     mode: str = AUTO
     # The preset stem (preset) or the path beneath the options directory (custom).
     value: Optional[str] = None
+    # The load parameters (parameters mode): an executor plus its settings.
+    parameters: Optional[Dict[str, Any]] = None
 
     def to_json(self) -> Dict[str, Any]:
         load: Dict[str, Any] = {"mode": self.mode}
@@ -62,6 +84,8 @@ class StepRequest:
             load["value"] = self.value
         elif self.mode == CUSTOM:
             load["path"] = self.value
+        elif self.mode == PARAMETERS:
+            load["parameters"] = self.parameters
         return {"job": self.job, "load": load}
 
 
@@ -73,6 +97,15 @@ def preset_name(stem: str, file: Optional[str] = None) -> str:
 
 def spec_document(steps: Sequence[StepRequest]) -> Dict[str, Any]:
     return {"version": SPEC_VERSION, "steps": [step.to_json() for step in steps]}
+
+
+def _parse_parameters(where: str, parameters: Any) -> Dict[str, Any]:
+    if not isinstance(parameters, dict) or not isinstance(parameters.get("executor"), str):
+        raise SpecError(f"{where}: a parameters load needs an object with a string executor")
+    for key, value in parameters.items():
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            raise SpecError(f"{where}: parameter {key!r} must be a string or an integer")
+    return dict(parameters)
 
 
 def _parse_step(number: int, step: Any) -> StepRequest:
@@ -93,8 +126,10 @@ def _parse_step(number: int, step: Any) -> StepRequest:
         raise SpecError(
             f"{where}: {article} {mode} load takes exactly {', '.join(sorted(expected))}"
         )
+    if mode == PARAMETERS:
+        return StepRequest(job, mode, parameters=_parse_parameters(where, load["parameters"]))
     value = load.get("value", load.get("path"))
-    if mode != AUTO and (not isinstance(value, str) or not value):
+    if mode in (PRESET, CUSTOM) and (not isinstance(value, str) or not value):
         raise SpecError(f"{where}: a {mode} load needs a non-empty string")
     return StepRequest(job, mode, value)
 
@@ -109,9 +144,11 @@ def parse_spec(document: Any) -> List[StepRequest]:
     version = document.get("version")
     if version == 1:
         raise SpecError(
-            'spec version 1 is no longer read: set "version": 2 and rename each '
+            'spec version 1 is no longer read: set "version": 3 and rename each '
             'step\'s "workflow" to "job"'
         )
+    if version == 2:
+        raise SpecError('spec version 2 is no longer read: set "version": 3')
     if version != SPEC_VERSION:
         raise SpecError(f"spec version must be {SPEC_VERSION}")
     steps = document.get("steps")
