@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from pg.ansi import fail, header, info, pass_
 from pg.paths import PERF_JOBS_DIR, PERF_OPTIONS_DIR, PERF_REPORTS_DIR, repo_path
-from pg.perf_forms import standalone, workflow_label, workflows
+from pg.perf_forms import standalone, workflow_label, workflow_steps, workflows
 from pg.perf_spec import BASELINE, QUICK, StepRequest, write_spec
 from pg.perf_workflow import (
     BROWSER_SERVICE,
@@ -119,9 +119,9 @@ def normalize(
     load = _load(request.get("load", ""), errors)
     if errors:
         return [], errors
-    if load == QUICK or kind == "job":
+    if kind == "job":
         return [StepRequest(name, load) for name in names], []
-    return [StepRequest(name) for name in names[:-1]] + [StepRequest(names[-1], BASELINE)], []
+    return workflow_steps(names, load), []
 
 
 # --- records -----------------------------------------------------------------

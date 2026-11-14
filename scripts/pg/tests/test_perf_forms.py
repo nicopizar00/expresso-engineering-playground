@@ -4,6 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
@@ -12,6 +13,7 @@ from pg import (
     perf_forms,  # noqa: E402
 )
 from pg.paths import PERF_JOBS_DIR  # noqa: E402
+from pg.perf_dispatch import normalize  # noqa: E402
 from pg.perf_forms import (  # noqa: E402
     FormsError,
     option_blocks,
@@ -21,6 +23,7 @@ from pg.perf_forms import (  # noqa: E402
     workflow_label,
     workflows,
 )
+from pg.perf_spec import BASELINE, QUICK  # noqa: E402
 from pg.perf_workflow import parse_steps, plan_workflow  # noqa: E402
 from punch.catalog import load_catalog  # noqa: E402
 
@@ -99,6 +102,44 @@ class DerivationTests(unittest.TestCase):
 
     def test_workflow_labels_use_an_ascii_arrow(self) -> None:
         self.assertEqual(workflow_label(("http-cart", "http-orders")), "http-cart -> http-orders")
+
+
+class DispatchLoadTests(unittest.TestCase):
+    def plan_recording(self, failing: str | None = None):
+        planned = []
+
+        def plan(steps, catalog, options_dir):
+            planned.append(list(steps))
+            failed = any(step.mode == failing for step in steps)
+            return SimpleNamespace(errors=["not enough rows"] if failed else [])
+
+        return planned, plan
+
+    def test_each_path_plans_under_both_dispatch_loads_as_normalize_builds_them(self) -> None:
+        planned, plan = self.plan_recording()
+        with patch("pg.perf_forms.plan_workflow", side_effect=plan):
+            kept, _ = workflows(CATALOG)
+        self.assertEqual(kept, WORKFLOWS)
+        expected = []
+        for workflow in WORKFLOWS:
+            for load in (QUICK, BASELINE):
+                request = {"kind": "workflow", "selection": workflow_label(workflow), "load": load}
+                steps, errors = normalize(request, CATALOG)
+                self.assertEqual(errors, [])
+                expected.append(steps)
+        self.assertEqual(planned, expected)
+
+    def test_a_path_that_fails_under_either_load_is_dropped(self) -> None:
+        for failing in (QUICK, BASELINE):
+            with self.subTest(load=failing):
+                _, plan = self.plan_recording(failing)
+                with patch("pg.perf_forms.plan_workflow", side_effect=plan):
+                    kept, dropped = workflows(CATALOG)
+                self.assertEqual(kept, [])
+                self.assertEqual(len(dropped), len(WORKFLOWS))
+                self.assertEqual(
+                    dropped[0], f"{workflow_label(WORKFLOWS[0])} ({failing}): not enough rows"
+                )
 
 
 class NoWorkloadTests(unittest.TestCase):

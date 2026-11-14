@@ -7,9 +7,10 @@ perf-job.yml offers every job that requires no dataset (an optional
 dataset does not count). perf-workflow.yml offers every workflow: an acyclic path
 of two to four jobs that starts at one of those, where each link is a
 dataset the producer writes for that consumer (named in its targets) and the
-consumer requires or reads optionally, and that perf:workflow plans with every
-step on auto. The load (`quick` or `baseline`) is a fixed choice in each form,
-so no block generates it. Only the lines between `# BEGIN perf:forms <id>` and `# END perf:forms <id>`
+consumer requires or reads optionally, and that perf:workflow plans under both
+form loads: `quick` on every step, and `baseline` on the last step with every
+earlier step on auto. The load is a fixed choice in each form, so no block
+generates it. Only the lines between `# BEGIN perf:forms <id>` and `# END perf:forms <id>`
 change. perf:dispatch derives the same lists at run time, so a stale form or an
 API dispatch cannot run what the checked-out commit does not offer.
 """
@@ -24,7 +25,7 @@ from typing import Dict, List, Sequence, Tuple
 
 from pg.ansi import fail, info, pass_, warn
 from pg.paths import PERF_JOBS_DIR, PERF_OPTIONS_DIR, REPO_ROOT
-from pg.perf_spec import MAX_STEPS, StepRequest
+from pg.perf_spec import BASELINE, MAX_STEPS, QUICK, StepRequest
 from pg.perf_workflow import plan_workflow
 
 # pg.paths initializes PUNCH_SRC before these public Punch imports.
@@ -95,16 +96,28 @@ def workflow_label(path: Sequence[str]) -> str:
     return WORKFLOW_SEPARATOR.join(path)
 
 
+def workflow_steps(path: Sequence[str], load: str) -> List[StepRequest]:
+    """The steps a workflow form dispatch runs: `quick` on every step, or every
+    earlier step on auto (sized for its reader) and the last on its baseline."""
+    if load == QUICK:
+        return [StepRequest(name, QUICK) for name in path]
+    return [StepRequest(name) for name in path[:-1]] + [StepRequest(path[-1], BASELINE)]
+
+
 def workflows(
     catalog: JobCatalog, options_dir: Path = PERF_OPTIONS_DIR
 ) -> Tuple[List[Tuple[str, ...]], List[str]]:
-    """Paths that plan with every step on auto, and why any other path was left out."""
+    """Paths that plan under both form loads, and why any other path was left out."""
     kept: List[Tuple[str, ...]] = []
     dropped: List[str] = []
     for path in paths(catalog):
-        plan = plan_workflow([StepRequest(name) for name in path], catalog, options_dir)
-        if plan.errors:
-            dropped.append(f"{workflow_label(path)}: {'; '.join(plan.errors)}")
+        reasons = []
+        for load in (QUICK, BASELINE):
+            plan = plan_workflow(workflow_steps(path, load), catalog, options_dir)
+            if plan.errors:
+                reasons.append(f"{workflow_label(path)} ({load}): {'; '.join(plan.errors)}")
+        if reasons:
+            dropped.extend(reasons)
         else:
             kept.append(path)
     return kept, dropped
