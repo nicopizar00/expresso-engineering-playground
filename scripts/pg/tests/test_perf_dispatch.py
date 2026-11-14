@@ -92,7 +92,7 @@ class NormalizeTests(unittest.TestCase):
         # Each earlier step is sized for the step after it; only the last runs the workload.
         plan = plan_workflow(parse_steps(cases[STATUS_WORKFLOW]), CATALOG)
         self.assertEqual(
-            [step.shape_label() for step in plan.steps],
+            [step.label() for step in plan.steps],
             [
                 "auto: sized for step 2 (7 iterations, 1 VU)",
                 "auto: sized for step 3 (6 iterations, 1 VU)",

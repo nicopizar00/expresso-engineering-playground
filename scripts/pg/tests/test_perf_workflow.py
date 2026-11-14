@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import os
@@ -14,15 +15,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from pg import cli, perf_workflow  # noqa: E402
 from pg.paths import PERF_JOBS_DIR, PERF_OPTIONS_DIR  # noqa: E402
-from pg.perf_spec import CUSTOM, PRESET, StepRequest, spec_document  # noqa: E402
+from pg.perf_spec import (  # noqa: E402
+    AUTO,
+    BASELINE,
+    CUSTOM,
+    DEFAULT,
+    PARAMETERS,
+    PRESET,
+    QUICK,
+    StepRequest,
+    spec_document,
+)
 from pg.perf_workflow import (  # noqa: E402
     MAX_BROWSER_VUS,
     RUNNER_WARNING,
     _load_owner,
     parse_steps,
-    peak_vus,
     plan_workflow,
     render_summary,
+    request_from_arguments,
     run_workflow,
     shapes,
     write_evidence,
@@ -30,6 +41,13 @@ from pg.perf_workflow import (  # noqa: E402
 from punch.catalog import load_catalog  # noqa: E402
 from punch.execution import DatasetResult, ExecutionResult  # noqa: E402
 from punch.job import SummaryOutput  # noqa: E402
+from punch.load import (  # noqa: E402
+    DEFAULT_LOAD,
+    QUICK_LOAD,
+    LoadError,
+    add_load_arguments,
+    peak_vus,
+)
 
 CATALOG = load_catalog(PERF_JOBS_DIR)
 
@@ -45,17 +63,136 @@ class PlanTests(unittest.TestCase):
             [StepRequest("http-cart"), StepRequest("http-orders", PRESET, "5-vu-5m")],
         )
 
+    def test_a_named_load_suffix_becomes_its_mode(self) -> None:
+        self.assertEqual(
+            parse_steps(["a:default", "b:quick", "c:baseline", "d:auto", "e:", "f:1-iteration"]),
+            [
+                StepRequest("a", DEFAULT),
+                StepRequest("b", QUICK),
+                StepRequest("c", BASELINE),
+                StepRequest("d"),
+                StepRequest("e"),
+                StepRequest("f", PRESET, "1-iteration"),
+            ],
+        )
+
     def test_auto_sizes_a_writer_for_the_step_that_reads_its_data(self) -> None:
         result = plan("http-cart", "http-orders:5-vu-5m")
         self.assertEqual(result.errors, [])
         cart, orders = result.steps
         self.assertEqual((cart.sizing.iterations, cart.sizing.vus), (1569, 7))
         self.assertEqual(cart.sized_for, 2)
+        self.assertEqual(cart.load, cart.sizing.load)
         self.assertEqual(cart.produce, ["carts"])
         self.assertEqual(orders.reads, {"carts": 1})
         self.assertEqual(orders.produce, [])
-        self.assertEqual(orders.run_args(), ["--config", "5-vu-5m"])
-        self.assertEqual(orders.shape_label(), "5 users for 5 minutes (5-vu-5m)")
+        preset = (PERF_OPTIONS_DIR / "5-vu-5m.json").resolve()
+        self.assertEqual(orders.run_args(), ["--config", str(preset)])
+        self.assertEqual(orders.label(), "5 users for 5 minutes (5-vu-5m)")
+
+    def test_baseline_last_step_sizes_http_cart_without_writing_json(self) -> None:
+        result = plan_workflow(
+            [StepRequest("http-cart"), StepRequest("http-orders", BASELINE)], CATALOG
+        )
+        self.assertEqual(result.errors, [])
+        first, orders = result.steps
+        # http-orders' baseline: 1 iteration/s for 2m = 120 rows; +15% margin = 138.
+        self.assertEqual((first.sizing.rows_needed, first.sizing.iterations), (120, 138))
+        self.assertEqual(
+            first.run_args()[:8],
+            [
+                "--executor",
+                "shared-iterations",
+                "--vus",
+                "1",
+                "--iterations",
+                "138",
+                "--max-duration",
+                "300s",
+            ],
+        )
+        self.assertEqual(first.run_args()[8:], ["--produce", "carts"])
+        self.assertEqual(orders.run_args(), ["--baseline"])
+
+    def test_ramping_targets_are_sized(self) -> None:
+        for parameters in (
+            {"executor": "ramping-vus", "startVUs": "0", "stages": "30s:5,1m:5"},
+            {"executor": "ramping-arrival-rate", "stages": "1m:2", "preAllocatedVUs": "2"},
+        ):
+            with self.subTest(executor=parameters["executor"]):
+                result = plan_workflow(
+                    [
+                        StepRequest("http-cart"),
+                        StepRequest("http-orders", PARAMETERS, parameters=parameters),
+                    ],
+                    CATALOG,
+                )
+                self.assertEqual(result.errors, [])
+                self.assertIsNotNone(result.steps[0].sizing)
+                self.assertEqual(
+                    result.steps[1].run_args()[:2], ["--executor", parameters["executor"]]
+                )
+
+    def test_sizing_off_baselines_warn_about_rows(self) -> None:
+        result = plan_workflow(
+            [StepRequest("browser-cart", BASELINE), StepRequest("http-orders", BASELINE)], CATALOG
+        )
+        self.assertEqual(result.errors, [])
+        self.assertTrue(any("10" in w and "120" in w for w in result.warnings), result.warnings)
+        self.assertIn(
+            "browser-cart (baseline) writes 10 rows but http-orders (baseline) reads 120 rows",
+            result.warnings,
+        )
+
+    def test_browser_quick_needs_no_browser_preset(self) -> None:
+        result = plan_workflow(
+            [StepRequest("browser-cart", QUICK), StepRequest("http-orders", QUICK)], CATALOG
+        )
+        self.assertEqual(result.errors, [])
+        self.assertEqual(result.steps[0].load, QUICK_LOAD)
+        self.assertEqual(result.steps[0].run_args()[0], "--quick")
+
+    def test_browser_parameters_over_the_cap_fail(self) -> None:
+        result = plan_workflow(
+            [
+                StepRequest(
+                    "browser-cart",
+                    PARAMETERS,
+                    parameters={"executor": "constant-vus", "vus": 5, "duration": "1m"},
+                ),
+                StepRequest("http-orders", QUICK),
+            ],
+            CATALOG,
+        )
+        self.assertTrue(any("cap is 4" in e for e in result.errors), result.errors)
+        self.assertEqual(
+            result.errors,
+            [
+                "step 1 browser-cart: parameters: constant-vus: 5 VUs for 1m runs up to 5 "
+                "browser VUs; the cap is 4"
+            ],
+        )
+
+    def test_invalid_parameters_are_a_plan_error(self) -> None:
+        result = plan_workflow(
+            [StepRequest("http-purchase", PARAMETERS, parameters={"executor": "constant-vus"})],
+            CATALOG,
+        )
+        self.assertEqual(len(result.errors), 1)
+        self.assertRegex(
+            result.errors[0], r"^step 1 http-purchase: constant-vus requires --duration"
+        )
+        unknown = plan_workflow(
+            [
+                StepRequest(
+                    "http-purchase",
+                    PARAMETERS,
+                    parameters={"executor": "constant-vus", "duration": "1m", "rate": 2},
+                )
+            ],
+            CATALOG,
+        )
+        self.assertRegex(unknown.errors[0], r"^step 1 http-purchase: --rate does not apply")
 
     def test_sizing_resolves_from_the_last_step_back(self) -> None:
         result = plan("http-cart", "http-orders", "http-orders-status:1-iteration")
@@ -68,11 +205,25 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(orders.produce, ["orders"])
         self.assertEqual(status.reads, {"orders": 2})
 
-    def test_auto_without_a_reader_keeps_the_job_config(self) -> None:
+    def test_auto_step_with_nothing_to_size_runs_default(self) -> None:
         [purchase] = plan("http-purchase").steps
         self.assertIsNone(purchase.sizing)
-        self.assertEqual(purchase.config_path, CATALOG.jobs["http-purchase"].k6_config)
+        self.assertEqual(purchase.load, DEFAULT_LOAD)
         self.assertEqual(purchase.run_args(), [])
+        self.assertEqual(
+            purchase.label(),
+            "auto: default: per-vu-iterations: 1 iteration on each of 1 VU (max 10m)",
+        )
+
+    def test_a_named_load_resolves_for_its_own_job(self) -> None:
+        [default] = plan("http-purchase:default").steps
+        self.assertEqual(default.load, DEFAULT_LOAD)
+        self.assertEqual(default.run_args(), [])
+        [baseline] = plan("http-purchase:baseline").steps
+        self.assertEqual(baseline.load.name, "baseline")
+        self.assertEqual(baseline.load.config, CATALOG.jobs["http-purchase"].k6_baseline.resolve())
+        self.assertEqual(baseline.run_args(), ["--baseline"])
+        self.assertTrue(baseline.label().startswith("baseline http-purchase.json: ramping-vus"))
 
     def test_a_reader_without_an_earlier_writer_is_rejected_naming_producers(self) -> None:
         result = plan("http-orders", "http-cart")
@@ -89,23 +240,34 @@ class PlanTests(unittest.TestCase):
         self.assertIn(
             "step 2 is empty but step 3 is set; fill steps from step 1 without gaps", gap.errors
         )
-        trailing = plan("http-purchase", "none", "none:5-vu-5m", "none")
+        trailing = plan("http-purchase", "none", "none:5-vu-5m", "none:quick", "none")
         self.assertEqual(trailing.errors, [])
         self.assertEqual([step.name for step in trailing.steps], ["http-purchase"])
-        self.assertEqual(trailing.warnings, ["step 3 is empty; its shape 5-vu-5m is ignored"])
+        self.assertEqual(
+            trailing.warnings,
+            [
+                "step 3 is empty; its load 5-vu-5m is ignored",
+                "step 4 is empty; its load quick is ignored",
+            ],
+        )
 
-    def test_an_empty_workflow_unknown_job_or_unknown_shape_is_rejected(self) -> None:
+    def test_an_empty_workflow_unknown_job_or_unknown_load_is_rejected(self) -> None:
         self.assertEqual(plan("none").errors, ["no job selected; step 1 needs one"])
         self.assertRegex(plan("http-carts").errors[0], r"^step 1: unknown job 'http-carts'")
         self.assertRegex(
-            plan("http-cart:9-vu-1h").errors[0], r"^step 1 http-cart: unknown shape '9-vu-1h'"
+            plan("http-cart:9-vu-1h").errors[0],
+            r"^step 1 http-cart: unknown load '9-vu-1h'; use one of: auto, default, quick, "
+            r"baseline, 1-iteration, ",
         )
 
-    def test_a_browser_step_runs_the_browser_preset_and_rejects_duration_shapes(self) -> None:
+    def test_preset_on_a_browser_step_uses_the_browser_twin(self) -> None:
         [cart] = plan("browser-cart:1-iteration").steps
-        self.assertEqual(cart.config_path, PERF_OPTIONS_DIR / "1-iteration-browser.json")
-        self.assertEqual(cart.run_args(), ["--config", "1-iteration-browser"])
-        self.assertEqual(cart.shape_label(), "1 journey (1-iteration-browser)")
+        twin = (PERF_OPTIONS_DIR / "1-iteration-browser.json").resolve()
+        self.assertEqual(cart.load.config, twin)
+        self.assertEqual(cart.run_args(), ["--config", str(twin)])
+        self.assertEqual(cart.label(), "1 journey (1-iteration-browser)")
+
+    def test_a_browser_step_without_a_browser_preset_twin_is_rejected(self) -> None:
         self.assertEqual(
             plan("browser-cart:5-vu-5m").errors,
             [
@@ -115,12 +277,14 @@ class PlanTests(unittest.TestCase):
             ],
         )
 
-    def test_a_sized_browser_step_keeps_the_browser_options(self) -> None:
-        cart, _orders = plan("browser-cart", "http-orders:1-vu-5m").steps
+    def test_a_sized_browser_step_runs_shared_iterations_within_the_cap(self) -> None:
+        result = plan("browser-cart", "http-orders:1-vu-5m")
+        self.assertEqual(result.errors, [])
+        cart, _orders = result.steps
         self.assertLessEqual(cart.sizing.vus, MAX_BROWSER_VUS)
-        [scenario] = cart.config["scenarios"].values()
-        self.assertEqual(scenario["options"], {"browser": {"type": "chromium"}})
-        self.assertEqual(scenario["executor"], "shared-iterations")
+        # The script's loadOptions adds the Chromium option to the parameters scenario.
+        self.assertEqual(cart.load.parameters.executor, "shared-iterations")
+        self.assertEqual(cart.run_args()[:2], ["--executor", "shared-iterations"])
 
     def test_a_sized_browser_step_over_the_cap_is_rejected(self) -> None:
         result = plan("browser-purchase", "http-orders-status:5-vu-5m")
@@ -170,11 +334,11 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(registered.sized_for, 2)
         self.assertEqual(login.produce, ["auth-tokens"])
 
-    def test_shapes_are_auto_plus_the_non_browser_presets(self) -> None:
+    def test_shapes_are_auto_the_named_loads_and_the_non_browser_presets(self) -> None:
         presets = {path.stem for path in PERF_OPTIONS_DIR.glob("*.json")}
-        self.assertEqual(shapes()[0], "auto")
+        self.assertEqual(shapes()[:4], (AUTO, DEFAULT, QUICK, BASELINE))
         self.assertEqual(
-            set(shapes()[1:]), {stem for stem in presets if not stem.endswith("-browser")}
+            set(shapes()[4:]), {stem for stem in presets if not stem.endswith("-browser")}
         )
 
 
@@ -209,8 +373,9 @@ class LoadTests(unittest.TestCase):
         # 2 VUs x 10 per-VU iterations = 20 rows; +15% margin = 23; cart: 23 x 1.15 -> 27.
         self.assertEqual((orders.sizing.iterations, orders.sized_for), (23, 3))
         self.assertEqual(cart.sizing.iterations, 27)
-        self.assertEqual(status.shape, CUSTOM)
-        self.assertEqual(status.shape_label(), f"custom: {STATUS_REGRESSION}")
+        self.assertEqual(status.request.mode, CUSTOM)
+        self.assertEqual(status.load.name, "config")
+        self.assertEqual(status.label(), f"custom: {STATUS_REGRESSION}")
         self.assertEqual(
             status.run_args(),
             ["--config", str((PERF_OPTIONS_DIR / STATUS_REGRESSION).resolve())],
@@ -218,7 +383,7 @@ class LoadTests(unittest.TestCase):
         self.assertEqual(result.requested, ["http-cart", "http-orders", "http-orders-status"])
 
     def test_the_load_owner_walks_past_an_auto_reader_that_could_not_be_sized(self) -> None:
-        # Two scenarios cannot be sized for, so step 2 runs its default config; step 3's
+        # Two scenarios cannot be sized for, so step 2 runs default; step 3's
         # load is still the only one a target-only form can change.
         two = self.custom(
             "two.json",
@@ -240,6 +405,11 @@ class LoadTests(unittest.TestCase):
         )
         cart, orders, status = result.steps
         self.assertIsNone(orders.sizing)
+        self.assertEqual(orders.load, DEFAULT_LOAD)
+        [warning] = [w for w in result.warnings if w.startswith("step 2 http-orders")]
+        self.assertRegex(
+            warning, r"^step 2 http-orders: not sized for step 3 \(.*\); it runs default$"
+        )
         self.assertEqual(cart.sized_for, 2)
         by_number = {step.number: step for step in result.steps}
         self.assertIs(_load_owner(orders, by_number), status)
@@ -358,7 +528,7 @@ class LoadTests(unittest.TestCase):
         result = plan_workflow([StepRequest("browser-cart", CUSTOM, odd)], CATALOG, self.options)
         self.assertEqual(len(result.errors), 1)
         self.assertIn("cannot tell how many browser VUs", result.errors[0])
-        self.assertIn('uses executor "externally-controlled"', result.errors[0])
+        self.assertIn("uses executor 'externally-controlled'", result.errors[0])
 
     def test_a_protocol_step_is_never_checked_against_the_browser_cap(self) -> None:
         big = self.custom("big-http.json", {"vus": 50, "duration": "1m"})
@@ -369,12 +539,56 @@ class LoadTests(unittest.TestCase):
             [],
         )
 
-    def test_an_unknown_preset_from_a_spec_is_rejected_like_an_unknown_shape(self) -> None:
-        result = plan_workflow([StepRequest("http-cart", PRESET, "auto")], CATALOG)
-        self.assertRegex(result.errors[0], r"^step 1 http-cart: unknown shape 'auto'")
+    def test_an_unknown_preset_from_a_spec_is_rejected_like_an_unknown_load(self) -> None:
+        for value in ("auto", "quick", "1-iteration-browser"):
+            with self.subTest(value=value):
+                result = plan_workflow([StepRequest("http-cart", PRESET, value)], CATALOG)
+                self.assertRegex(result.errors[0], rf"^step 1 http-cart: unknown load '{value}'")
+
+
+class RequestFromArgumentsTests(unittest.TestCase):
+    def request(self, *flags: str, options_dir: Path = PERF_OPTIONS_DIR):
+        parser = argparse.ArgumentParser()
+        add_load_arguments(parser)
+        return request_from_arguments(parser.parse_args(list(flags)), "http-orders", options_dir)
+
+    def test_each_load_flag_becomes_the_step_request(self) -> None:
+        cases = [
+            ((), None),
+            (("--quick",), StepRequest("http-orders", QUICK)),
+            (("--baseline",), StepRequest("http-orders", BASELINE)),
+            (("--config", "default"), StepRequest("http-orders", DEFAULT)),
+            (("--config", "quick"), StepRequest("http-orders", QUICK)),
+            (("--config", "5-vu-5m"), StepRequest("http-orders", PRESET, "5-vu-5m")),
+            (
+                ("--config", STATUS_REGRESSION),
+                StepRequest("http-orders", CUSTOM, STATUS_REGRESSION),
+            ),
+            (
+                ("--config", str((PERF_OPTIONS_DIR / STATUS_REGRESSION).resolve())),
+                StepRequest("http-orders", CUSTOM, STATUS_REGRESSION),
+            ),
+            (
+                ("--executor", "constant-vus", "--vus", "5", "--duration", "2m"),
+                StepRequest(
+                    "http-orders",
+                    PARAMETERS,
+                    parameters={"executor": "constant-vus", "vus": "5", "duration": "2m"},
+                ),
+            ),
+        ]
+        for flags, expected in cases:
+            with self.subTest(flags=flags):
+                self.assertEqual(self.request(*flags), expected)
+
+    def test_a_value_flag_without_an_executor_is_an_error(self) -> None:
+        with self.assertRaisesRegex(LoadError, r"^--vus requires --executor$"):
+            self.request("--vus", "5")
 
 
 class PeakVusTests(unittest.TestCase):
+    """The browser cap reads Punch's peak_vus; these pin the counts it relies on."""
+
     def test_peak_vus_per_executor_and_shortcut(self) -> None:
         cases = [
             ({}, 1),
@@ -433,7 +647,7 @@ class PeakVusTests(unittest.TestCase):
             {"stages": []},
         ):
             with self.subTest(config=config):
-                with self.assertRaises(ValueError):
+                with self.assertRaises(LoadError):
                     peak_vus(config)
 
 
@@ -478,10 +692,22 @@ class RunTests(unittest.TestCase):
 
         self.assertEqual([c.args[0] for c in execute.call_args_list], ["http-cart", "http-orders"])
         cart_args = execute.call_args_list[0].args[1]
-        sized = self.reports / "step-1-http-cart.k6-config.json"
-        self.assertEqual(cart_args, ["--config", str(sized), "--produce", "carts"])
-        scenario = json.loads(sized.read_text(encoding="utf-8"))["scenarios"]["default"]
-        self.assertEqual((scenario["executor"], scenario["iterations"]), ("shared-iterations", 3))
+        self.assertEqual(
+            cart_args,
+            [
+                "--executor",
+                "shared-iterations",
+                "--vus",
+                "1",
+                "--iterations",
+                "3",
+                "--max-duration",
+                "300s",
+                "--produce",
+                "carts",
+            ],
+        )
+        self.assertEqual(list(self.reports.glob("*.k6-config.json")), [])
         self.assertFalse(execute.call_args_list[0].kwargs["interactive"])
 
         evidence = self.evidence()
@@ -491,6 +717,21 @@ class RunTests(unittest.TestCase):
         )
         self.assertEqual(evidence["steps"][0]["rows"], {"carts": 3})
         self.assertEqual(evidence["steps"][0]["sizing"]["producedRows"], {"carts": 3})
+        self.assertEqual(
+            [(step["request"], step["load"]["name"]) for step in evidence["steps"]],
+            [("auto", "parameters"), ("auto", "parameters"), ("preset", "config")],
+        )
+        for step in evidence["steps"]:
+            self.assertNotIn("shape", step)
+            self.assertNotIn("k6Config", step)
+        self.assertEqual(
+            evidence["steps"][0]["load"]["summary"],
+            "parameters: shared-iterations: 3 iterations shared by 1 VU (max 300s)",
+        )
+        self.assertEqual(
+            evidence["steps"][0]["config"], "auto: sized for step 2 (3 iterations, 1 VU)"
+        )
+        self.assertEqual(evidence["steps"][2]["customConfig"], None)
         summary = (self.reports / "summary.md").read_text(encoding="utf-8")
         self.assertIn(
             "## Failed at step 2 http-orders: http-cart → http-orders → http-orders-status", summary
@@ -659,7 +900,19 @@ class RunTests(unittest.TestCase):
         execute.assert_not_called()
         evidence = self.evidence()
         self.assertEqual(evidence["outcome"], "rejected")
-        self.assertRegex(evidence["errors"][0], r"^spec .*spec\.json: spec version must be 2$")
+        self.assertRegex(evidence["errors"][0], r"^spec .*spec\.json: spec version must be 3$")
+
+    def test_a_rejected_plan_records_unresolved_steps_without_a_load(self) -> None:
+        # The data link fails before any load is resolved, so the auto steps have none.
+        write_evidence(plan("http-orders", "http-cart"), None, self.reports)
+        steps = self.evidence()["steps"]
+        self.assertEqual(
+            [(s["request"], s["load"], s["config"]) for s in steps],
+            [
+                ("auto", None, "auto"),
+                ("auto", None, "auto"),
+            ],
+        )
 
     def test_steps_and_spec_are_mutually_exclusive(self) -> None:
         with patch("sys.stderr", StringIO()):
@@ -667,6 +920,61 @@ class RunTests(unittest.TestCase):
                 with self.subTest(args=args), self.assertRaises(SystemExit) as caught:
                     perf_workflow.run(args)
                 self.assertEqual(caught.exception.code, 2)
+
+    @patch("pg.perf_workflow.execute_k6")
+    def test_load_flags_set_the_last_step(self, execute) -> None:
+        with patch("pg.perf_workflow.WORKFLOW_REPORTS_DIR", self.reports):
+            code = perf_workflow.run(
+                [
+                    "http-cart",
+                    "http-orders",
+                    "--executor",
+                    "constant-vus",
+                    "--vus",
+                    "5",
+                    "--duration",
+                    "2m",
+                    "--plan",
+                ]
+            )
+        self.assertEqual(code, 0)
+        execute.assert_not_called()
+        cart, orders = self.evidence()["steps"]
+        self.assertEqual(orders["request"], "parameters")
+        self.assertEqual(
+            orders["load"],
+            {
+                "name": "parameters",
+                "source": "parameters",
+                "summary": "parameters: constant-vus: 5 VUs for 2m",
+            },
+        )
+        # Earlier steps keep their auto sizing, now for the last step's parameters.
+        self.assertEqual(cart["request"], "auto")
+        self.assertTrue(cart["config"].startswith("auto: sized for step 2 ("), cart["config"])
+
+    @patch("pg.perf_workflow.execute_k6")
+    def test_load_flags_skip_trailing_empty_steps(self, execute) -> None:
+        with patch("pg.perf_workflow.WORKFLOW_REPORTS_DIR", self.reports):
+            self.assertEqual(perf_workflow.run(["http-purchase", "none", "--quick", "--plan"]), 0)
+        execute.assert_not_called()
+        [purchase] = self.evidence()["steps"]
+        self.assertEqual((purchase["request"], purchase["load"]["name"]), ("quick", "quick"))
+
+    def test_load_flags_conflict_with_a_last_step_suffix(self) -> None:
+        cases = {
+            ("http-cart", "http-orders:quick", "--baseline"): "conflict with http-orders:quick",
+            ("http-cart", "http-orders:auto", "--quick"): "conflict with http-orders:auto",
+            ("--spec", "x.json", "--quick"): "--spec",
+            ("http-cart", "http-orders", "--vus", "5"): "--vus requires --executor",
+        }
+        for args, reason in cases.items():
+            errors = StringIO()
+            with self.subTest(args=args), patch("sys.stderr", errors):
+                with self.assertRaises(SystemExit) as caught:
+                    perf_workflow.run(list(args))
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn(reason, errors.getvalue())
 
 
 class RenamedCommandTests(unittest.TestCase):
