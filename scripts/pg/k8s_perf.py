@@ -174,7 +174,7 @@ def resolve_k8s_load(parsed: argparse.Namespace, job: K6Job) -> Optional[str]:
     elif value == "baseline":
         baseline = True
     elif value is not None:
-        if not (PERF_OPTIONS_DIR / f"{value}.json").is_file():
+        if value not in {path.stem for path in PERF_OPTIONS_DIR.glob("*.json")}:
             raise ValueError(
                 f'unknown preset "{value}"; on k8s --config takes a preset name from '
                 "tests/performance/k6/options/"

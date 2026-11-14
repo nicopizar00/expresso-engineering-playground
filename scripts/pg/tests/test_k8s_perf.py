@@ -108,7 +108,13 @@ class RunInputTests(unittest.TestCase):
         self.assertIsNone(self._load("http-cart"))
 
     def test_unknown_or_path_presets_are_rejected(self) -> None:
-        for value in ("nope", "tests/performance/k6/options/1-iteration.json"):
+        for value in (
+            "nope",
+            "tests/performance/k6/options/1-iteration.json",
+            "baseline/http-cart",
+            "custom/status-regression",
+            "../options/1-iteration",
+        ):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 self._load("http-cart", "--config", value)
 
