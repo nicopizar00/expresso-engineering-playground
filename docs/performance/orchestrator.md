@@ -74,14 +74,14 @@ Punch owns the load definitions, the `PUNCH_LOAD*` variables, and the flag
 rules: see the [README load section](../../vendor/punch/README.md#load) and
 [ADR 0008](../../vendor/punch/docs/decisions/0008-load-parameters.md).
 
-| Load       | Definition                                                                     | Flag                                  |
-| ---------- | ------------------------------------------------------------------------------ | ------------------------------------- |
-| `default`  | `per-vu-iterations`, 1 VU, 1 iteration, `maxDuration` 10m (a run with no flag) | `--config default`                    |
-| `quick`    | `shared-iterations`, 1 VU, 5 iterations, `maxDuration` 5m                      | `--quick`, `--config quick`           |
-| `baseline` | The JSON in the job's `spec.k6.baseline`                                       | `--baseline`, `--config baseline`     |
-| Preset     | A k6 options JSON in `tests/performance/k6/options/`                           | `--config <name>`                     |
-| JSON path  | Any k6 options JSON                                                            | `--config path/to/mine.json`          |
-| Parameters | `--executor <name>` plus the value flags that executor accepts (Compose only)  | `--executor constant-vus --vus 5 ...` |
+| Load       | Definition                                                                             | Flag                                  |
+| ---------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
+| `default`  | `per-vu-iterations`, 1 VU, 1 iteration, `maxDuration` 10m (a run with no flag)         | `--config default`                    |
+| `quick`    | `shared-iterations`, 1 VU, 5 iterations, `maxDuration` 5m                              | `--quick`, `--config quick`           |
+| `baseline` | The JSON in the job's `spec.k6.baseline`                                               | `--baseline`, `--config baseline`     |
+| Preset     | A k6 options JSON in `tests/performance/k6/options/`                                   | `--config <name>`                     |
+| JSON path  | A k6 options JSON: an absolute path, or a path beneath `tests/performance/k6/options/` | `--config custom/mine.json`           |
+| Parameters | `--executor <name>` plus the value flags that executor accepts (Compose only)          | `--executor constant-vus --vus 5 ...` |
 
 `default`, `quick`, and `baseline` are reserved names: no file in `options/`
 may use them. The nine baselines live in

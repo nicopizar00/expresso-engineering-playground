@@ -2,8 +2,8 @@ name: Punch performance — job
 
 # Run one Punch job that reads no earlier step's data, at one load,
 # against the Expresso stack on this runner. ./dev perf:forms --write
-# generates the marked option blocks from the job catalog and the
-# committed k6 options; _perf-execute.yml validates, runs, and records the run:
+# generates the marked option blocks from the job catalog only;
+# _perf-execute.yml validates, runs, and records the run:
 # docs/performance/orchestrator.md#github-actions-perf-job-and-perf-workflow.
 
 run-name: "perf-job: ${{ inputs.job }} (${{ inputs.load }}) by @${{ github.actor }}"

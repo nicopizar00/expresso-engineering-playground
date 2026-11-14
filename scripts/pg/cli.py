@@ -212,7 +212,8 @@ def _usage() -> None:
         "Data-producing jobs write their dataset only with --produce <dataset> (e.g. perf:http-cart --produce carts)."
     )
     print(
-        "perf:* take their k6 load shape from --config <preset|path> (e.g. perf:http-purchase --config 5-vu-5m)."
+        "perf:* take their load from the shared load flags: --quick, --baseline, --config <load|preset|path>, "
+        "or --executor <name> plus its values (e.g. perf:http-purchase --config 5-vu-5m)."
     )
     print("perf:* --runtime k8s runs the job on Argo Workflows (after ./dev k8s:perf:up).")
     print(
