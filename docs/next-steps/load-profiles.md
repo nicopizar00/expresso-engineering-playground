@@ -1,7 +1,9 @@
 # Load profiles
 
-Status: open. The design is written; the first check, k6 option precedence on
-the repository images, passes.
+Status: built; verification pending. Named loads, load parameters, baselines,
+the `quick` and `baseline` GitHub forms, and Kubernetes support are
+implemented in Expresso and Punch. An end-to-end verification run remains.
+The k6 option precedence the design depends on is recorded under Evidence.
 Design: [spec](../superpowers/specs/2026-11-13-load-profiles-design.md).
 Plan: [plan](../superpowers/plans/2026-11-13-load-profiles.md).
 

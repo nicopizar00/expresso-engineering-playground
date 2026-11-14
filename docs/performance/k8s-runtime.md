@@ -146,13 +146,15 @@ Punch on Kubernetes — http-purchase (Argo Workflows)
 
 The exit code is 0 on success and 1 on failure. Ctrl+C stops the run.
 
-Options (same for `./k8s run` and `./dev perf:<id> --runtime k8s`):
+Options (same for `./k8s run` and `./dev perf:<id> --runtime k8s`, except the load flags below):
 
-| Option                | Meaning                                                                                                                                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--config <preset>`   | k6 load shape from `tests/performance/k6/options/`: `1-iteration`, `5-iterations`, `1-vu-5m`, `5-vu-5m`, and the `-browser` variants. A name, not a path. Default: the job's own (`5-iterations`; `5-iterations-browser` for `browser-*`). |
-| `--produce <dataset>` | Publish the run's `[DATA]` rows to `s3://punch-artifacts/datasets/<dataset>.csv` (repeatable, or `all`).                                                                                                                                   |
-| `--base-url <url>`    | Target inside the cluster. Default: `http://bff.mini-commerce.svc.cluster.local:3001` (`http-*`) or the `web` Service (`browser-*`).                                                                                                       |
+| Option                | Meaning                                                                                                                                                                                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--config <preset>`   | k6 load from `tests/performance/k6/options/`: `1-iteration`, `5-iterations`, `1-vu-5m`, `5-vu-5m`, and the `-browser` variants. A name, not a path. `./dev` also accepts the named loads `default`, `quick`, and `baseline`. Default: k6's default load (1 VU, 1 iteration); the templates' `config` parameter is empty. |
+| `--baseline`          | `./dev perf:<id> --runtime k8s` only. The job's baseline: the template runs `baseline-<job>.json`, which `infra/k8s/perf/punch/kustomization.yaml` adds to the `punch-k6-options` ConfigMap. A job without `spec.k6.baseline` is rejected.                                                                               |
+| `--quick`             | `./dev perf:<id> --runtime k8s` only. 5 shared iterations: `5-iterations`, or `5-iterations-browser` for `browser-*`.                                                                                                                                                                                                    |
+| `--produce <dataset>` | Publish the run's `[DATA]` rows to `s3://punch-artifacts/datasets/<dataset>.csv` (repeatable, or `all`).                                                                                                                                                                                                                 |
+| `--base-url <url>`    | Target inside the cluster. Default: `http://bff.mini-commerce.svc.cluster.local:3001` (`http-*`) or the `web` Service (`browser-*`).                                                                                                                                                                                     |
 
 Job-specific settings that compose forwards from your shell are
 forwarded the same way, e.g. `EXPECT_TEMPERATURE=hot ./k8s run http-orders-status`.
@@ -432,6 +434,7 @@ table covers this repository's CLIs and cluster.
 | `no job '<id>' in namespace punch`                          | The perf platform isn't deployed: `./k8s perf:up`.                                                               |
 | `<run> cannot start yet — ImagePullBackOff`                 | The k6 images aren't in the registry: `./k8s perf:up` without `--no-build`. The run fails after 900 s otherwise. |
 | `--config takes a preset name` / `unknown preset`           | On k8s, `--config` takes a name from `tests/performance/k6/options/`, not a path.                                |
+| `load parameters are compose-only`                          | `--executor` and its value flags run only on Compose; on k8s use `--config`, `--baseline`, or `--quick`.         |
 | `<NAME> contains whitespace, which k8s runs cannot forward` | `./k8s run` and `./dev perf:<id> --runtime k8s` forward a shell variable only when its value has no spaces.      |
 | API timeouts, controllers restarting, pods evicted          | Memory pressure. Check `./k8s status`; Docker needs ≥ 6 GB and the cluster 4.5 GB.                               |
 | Argo CD app shows `Unknown` sync                            | It tracks a branch that no longer exists: `./k8s argocd:up --revision main`.                                     |
