@@ -30,49 +30,61 @@ Set a different target without changing a job:
 BASE_URL=https://perf.example.test ./dev perf:http-purchase
 ```
 
-## Load shape (`k6 run --config`)
+## Load
 
-The load shape — executor, VUs, iterations or duration — is a native k6
-options JSON that Punch passes as `k6 run --config`. It is never an
-environment variable. Each job's `spec.k6.config` names its default,
-`options/5-iterations.json` (1 VU, 5 shared iterations, 5m `maxDuration`;
-`options/5-iterations-browser.json` for the browser jobs). That gives a
-fixed op count that doesn't depend on the environment, unlike a
-`constant-vus` soak whose throughput (and therefore op count) varies with how
-fast the target environment is. Pick another config for one run with
-`--config`:
+Every run applies one load: an executor and its parameters. A job without a
+load flag runs `default`: one iteration on one VU. The scenarios export only
+`thresholds`, `tags`, and `options = loadOptions()`; Punch defines the loads,
+the flags, and the `PUNCH_LOAD*` variables (see the
+[Punch load section](../../vendor/punch/README.md#load) and
+[ADR 0008](../../vendor/punch/docs/decisions/0008-load-parameters.md)). Pick a
+load for one run:
 
 ```bash
-./dev perf:http-purchase --config 5-vu-5m              # preset name → options/5-vu-5m.json
-./dev perf:http-purchase --config 1-iteration          # one purchase journey (CI)
-./dev perf:http-purchase --config path/to/mine.json    # any k6 options JSON
+./dev perf:http-purchase                                # default: 1 VU, 1 iteration
+./dev perf:http-purchase --quick                        # 1 VU shares 5 iterations
+./dev perf:http-purchase --baseline                     # the job's own load
+./dev perf:http-purchase --config 5-vu-5m               # preset name, options/5-vu-5m.json
+./dev perf:http-purchase --config path/to/mine.json     # any k6 options JSON
+./dev perf:http-purchase --executor constant-vus --vus 5 --duration 2m   # parameters
 ```
 
-| Preset | Scenario |
-| --- | --- |
-| [`1-iteration`](options/1-iteration.json) | `shared-iterations`, 1 VU × 1 iteration |
-| [`5-iterations`](options/5-iterations.json) | `shared-iterations`, 1 VU, 5 iterations (default) |
-| [`1-vu-5m`](options/1-vu-5m.json) | `constant-vus`, 1 VU for 5m |
-| [`5-vu-5m`](options/5-vu-5m.json) | `constant-vus`, 5 VUs for 5m |
-| [`1-iteration-browser`](options/1-iteration-browser.json) | as `1-iteration`, plus `options.browser.type: chromium` |
-| [`5-iterations-browser`](options/5-iterations-browser.json) | as `5-iterations`, plus `options.browser.type: chromium` (browser default) |
+`--quick`, `--baseline`, `--config`, and `--executor` are mutually exclusive;
+`--config default`, `--config quick`, and `--config baseline` are the named
+loads. Each executor accepts only its own value flags; Punch rejects the rest
+before Docker starts. `default`, `quick`, and `baseline` are reserved, so no
+file in `options/` may carry those names.
 
-Punch bind-mounts the chosen file read-only at `/punch/k6-config.json`, so
-editing a preset needs no image rebuild. The scenarios export only
-`thresholds` and `tags`: in k6, script `options` outrank `--config`, so an
-exported `scenarios`/`vus`/`iterations`/`duration` would silently override
-the file. The BFF cart is keyed by session (the `sid` cookie), and k6 gives
-each VU its own cookie jar, so raising `vus` is safe — concurrent VUs land on
-distinct carts, not a shared one.
+Each job's `spec.k6.baseline` names its baseline, one JSON per job in
+[`options/baseline/`](options/baseline/). The browser jobs' baselines run 2
+VUs; the HTTP jobs' baselines run the shape in their own file.
+
+| Preset                                                      | Scenario                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------- |
+| [`1-iteration`](options/1-iteration.json)                   | `shared-iterations`, 1 VU × 1 iteration                  |
+| [`5-iterations`](options/5-iterations.json)                 | `shared-iterations`, 1 VU, 5 iterations                  |
+| [`1-vu-5m`](options/1-vu-5m.json)                           | `constant-vus`, 1 VU for 5m                              |
+| [`5-vu-5m`](options/5-vu-5m.json)                           | `constant-vus`, 5 VUs for 5m                             |
+| [`1-iteration-browser`](options/1-iteration-browser.json)   | as `1-iteration`, plus `options.browser.type: chromium`  |
+| [`5-iterations-browser`](options/5-iterations-browser.json) | as `5-iterations`, plus `options.browser.type: chromium` |
+
+A preset or JSON load reaches k6 as `--config`: Punch bind-mounts the file
+read-only at `/punch/k6-config.json`, so editing it needs no image rebuild. In
+k6 a script's own `scenarios`/`vus`/`iterations`/`duration` would silently
+override that file, which is why the scenarios export none. The BFF cart is
+keyed by session (the `sid` cookie), and k6 gives each VU its own cookie jar,
+so raising `vus` is safe: concurrent VUs land on distinct carts.
+
+On Kubernetes (`--runtime k8s`) `--config` takes a preset name, `--baseline`
+and `--quick` work, and load parameters are not available:
+[`../../../docs/performance/k8s-runtime.md`](../../../docs/performance/k8s-runtime.md).
 
 `./dev perf:*` stays non-interactive and never opens the picker. Punch's
 interactive menu (`PYTHONPATH=vendor/punch/src python3 -m punch menu
 tests/performance/k6/jobs`) is a separate entry point: after picking a
-job and a `BASE_URL` target, it offers these same `options/*.json`
-presets as the run's `--config`; its first entry (the cursor's default) keeps
-the job's own `spec.k6.config`. The step is shown whenever `options/`
-holds at least one preset, and every preset is offered to every job — a
-browser job needs a `*-browser` preset.
+job and a `BASE_URL` target, it offers `Default`, `Quick check`, `Baseline`,
+the `options/*.json` presets, and a step-by-step builder. A browser job needs a
+`*-browser` preset when it picks one.
 
 ## Run the browser variant
 
@@ -91,17 +103,16 @@ docker compose -f infra/docker/compose.performance.yaml build k6-browser
 ./dev perf:browser-purchase
 ```
 
-Each VU is a full Chromium instance, so its default stays iteration-count
-based (`options/5-iterations-browser.json`: 1 VU, 5 runs) rather than a
-time-based soak, which would silently multiply browser sessions. k6/browser
-requires `options.browser.type: chromium` on the scenario, and the scenario
-lives in the config, so pass a `*-browser` preset (e.g.
-`--config 1-iteration-browser` for a single run) or a JSON that sets it. Its report
+Each VU is a full Chromium instance, so its default load stays iteration-count
+based (1 VU, 1 iteration) rather than a time-based soak, which would silently
+multiply browser sessions. k6/browser requires `options.browser.type: chromium`
+on the scenario. The named loads and load parameters add it; for a preset, pass
+a `*-browser` one (e.g. `--config 1-iteration-browser`) or a JSON that sets it. Its report
 still uses the shared HTML/JSON helpers, but no `k6/http` calls happen in a
 browser test, so every `http_req_*` metric is absent — `checks` is the only
 meaningful signal there, and it drives the real `passed` verdict (both the
 HTML report's PASS/FAIL badge and the JSON summary's `passed` field read it
-correctly via k6's threshold results). The two helpers default an *absent*
+correctly via k6's threshold results). The two helpers default an _absent_
 `http_req_failed` differently, though: the HTML report reads it as `0%`
 (clean), but the JSON summary's own `errorRate` field reads it as `1` (looks
 like 100% failure) — a pre-existing quirk in the shared report helper
@@ -140,36 +151,34 @@ browser-purchase ─────────────────────
   an alternate file under `data/`. After the run, an interactive terminal is
   asked whether to delete each consumed file; non-interactive runs keep it.
 
-| Dataset | Columns | Producers | Consumers |
-| --- | --- | --- | --- |
-| `carts` | `cartId,productId,sid` | `http-cart`, `browser-cart` | `http-orders` |
-| `orders` | `orderId` | `http-orders`, `http-purchase`, `browser-purchase` | `http-orders-status` |
+| Dataset  | Columns                | Producers                                          | Consumers            |
+| -------- | ---------------------- | -------------------------------------------------- | -------------------- |
+| `carts`  | `cartId,productId,sid` | `http-cart`, `browser-cart`                        | `http-orders`        |
+| `orders` | `orderId`              | `http-orders`, `http-purchase`, `browser-purchase` | `http-orders-status` |
 
 ### Size a producer for a target
 
 Every job here declares `spec.sizing`: a measured one-VU
-`iterationSeconds`, `maxSeconds: 270` on producers (30 s under the default
-configs' 5 m `maxDuration`), and `margin: 0.15` on targets. Instead of
+`iterationSeconds`, `maxSeconds: 270` on producers, and `margin: 0.15` on targets. Instead of
 picking producer options, size the producer for the run you plan next:
 
 ```bash
 # menu: pick http-cart → "Size for a target job" → pick http-orders' preset
 PYTHONPATH=vendor/punch/src python3 -m punch menu tests/performance/k6/jobs
 
-# CLI: --config is the target's load shape (default: the target's spec.k6.config)
+# CLI: the load flags describe the target's load (default when none)
 PYTHONPATH=vendor/punch/src python3 -m punch run \
   tests/performance/k6/jobs/http-cart.yaml --size-for http-orders \
   --config tests/performance/k6/options/5-vu-5m.json
 ```
 
-Rows needed come from the target config: `iterations` for
-`shared-iterations`, or `vus` × `duration` / the target's `iterationSeconds`
-for a `constant-vus` soak. Punch prints the estimate (rows needed, producer
-iterations with margin, producer VUs and time), runs the producer with a
-generated copy of its own config (`vendor/punch/reports/state/k6-config-<producer>.json`,
-`shared-iterations` with the sized VUs and iterations, browser type kept),
-writes the dataset, warns when fewer rows came out than the target needs,
-and names the target run to do next.
+Rows needed come from the target's load: any single-scenario load, whether
+parameters, a named load, or a JSON. Punch prints the estimate (rows needed,
+producer iterations with margin, producer VUs and time) and runs the producer
+as `shared-iterations` load parameters with the sized VUs and iterations. It
+writes the dataset, warns when fewer rows came out than the target needs, and
+names the target run to do next. A load with more than one scenario is not
+sized.
 
 ### http-cart / browser-cart → http-orders
 
@@ -186,7 +195,7 @@ the BFF minted for that cart — the cart is looked up by session, not by
 ./dev perf:http-orders                       # consumes it
 ```
 
-Both default to `options/5-iterations.json`. Each cart should be checked out
+Both default to the `default` load (1 VU, 1 iteration); size `http-cart` for the `http-orders` load you plan. Each cart should be checked out
 once, so a `http-orders` run that iterates past the pool size wraps around
 and re-attempts already-placed carts (those checks fail, they don't crash).
 Size `http-cart` for the `http-orders` config you plan to run (see above) —
@@ -235,7 +244,7 @@ EXPECT_TEMPERATURE=hot ./dev perf:http-orders-status
 EXPECT_TEMPERATURE=cold ./dev perf:http-orders-status
 ```
 
-It defaults to `options/5-iterations.json`; rows are reused round-robin
+It defaults to the `default` load; rows are reused round-robin
 when the run iterates past the dataset size — the reads are idempotent.
 
 ### http-purchase-registered → http-auth-login → http-me-hot-status
@@ -303,7 +312,7 @@ count of any dataset it wrote.
 The current mappings are:
 
 | TypeScript build entry                                           | YAML job                             |
-| ---------------------------------------------------------------- | ----------------------------------------- |
+| ---------------------------------------------------------------- | ------------------------------------ |
 | `scenarios/browser-cart/browser-cart.ts`                         | `jobs/browser-cart.yaml`             |
 | `scenarios/browser-purchase/browser-purchase.ts`                 | `jobs/browser-purchase.yaml`         |
 | `scenarios/http-auth-login/http-auth-login.ts`                   | `jobs/http-auth-login.yaml`          |
@@ -325,8 +334,8 @@ between them as the `carts` dataset; see "Data pipeline" above.
 
 Add the scenario source, add one TypeScript build entry, then add exactly one
 matching `jobs/<name>.yaml`. The job supplies the Compose file,
-service, container script, default k6 config (`spec.k6.config`; the script
-exports only `thresholds` and `tags`), permitted environment, and optional `spec.data`
+service, container script, optional baseline (`spec.k6.baseline`; the script
+exports only `thresholds`, `tags`, and `options = loadOptions()`), permitted environment, and optional `spec.data`
 (`produces` with columns and targets, and/or `requires`); do not put an
 additional script-path branch in `scripts/pg/perf.py`. Punch owns the whole
 data lifecycle — opt-in, preflight, path injection, delete prompt — so a new
@@ -344,6 +353,6 @@ not the supported or CI path:
 
 ```bash
 cd tests/performance/k6 && npm ci && npm run build
-BASE_URL=http://localhost:3001 k6 run --config options/5-iterations.json \
+BASE_URL=http://localhost:3001 PUNCH_LOAD=config k6 run --config options/5-iterations.json \
   dist/http-purchase/http-purchase.js
 ```

@@ -16,8 +16,8 @@
 // ORDER_COOL_DOWN_SECONDS must match the BFF's value (default 300).
 //
 // Load shape:
-//   From the k6 config Punch passes as `k6 run --config`; the job
-//   default is options/5-iterations.json. Rows are reused round-robin when
+//   From loadOptions() (see below). With no load input k6 runs its default
+//   single iteration; `--baseline` runs the job's baseline. Rows are reused round-robin when
 //   the run iterates past the dataset size — reads are idempotent.
 //
 // Coverage:
@@ -29,6 +29,7 @@ import { SharedArray } from "k6/data";
 import exec from "k6/execution";
 import { url } from "../../config/env";
 import { orderStatusThresholds } from "../../config/thresholds";
+import { loadOptions } from "../../support/load";
 import { buildSummaryOutputs } from "../../support/report";
 
 const orderIds = new SharedArray<string>("orders", () =>
@@ -49,10 +50,12 @@ if (!["auto", "hot", "cold"].includes(EXPECT)) {
   );
 }
 
-// Load shape (executor, VUs, iterations or duration) comes from the k6
-// config Punch passes as `k6 run --config`: the job's spec.k6.config
-// or an options/*.json preset. Exporting scenarios here would override it.
+// Load shape (executor, VUs, iterations or duration) comes from
+// loadOptions(): PUNCH_LOAD_* variables, or `k6 run --config` JSON (the
+// job's baseline or a preset) when PUNCH_LOAD=config. Spread it first so
+// thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
+  ...loadOptions(),
   thresholds: orderStatusThresholds,
   tags: { suite: "mini-commerce-http-orders-status" },
 };

@@ -45,6 +45,15 @@ configMapGenerator:
       - ../../../../tests/performance/k6/options/5-iterations.json
       - ../../../../tests/performance/k6/options/5-iterations-browser.json
       - ../../../../tests/performance/k6/options/5-vu-5m.json
+      - baseline-browser-cart.json=../../../../tests/performance/k6/options/baseline/browser-cart.json
+      - baseline-browser-purchase.json=../../../../tests/performance/k6/options/baseline/browser-purchase.json
+      - baseline-http-auth-login.json=../../../../tests/performance/k6/options/baseline/http-auth-login.json
+      - baseline-http-cart.json=../../../../tests/performance/k6/options/baseline/http-cart.json
+      - baseline-http-me-hot-status.json=../../../../tests/performance/k6/options/baseline/http-me-hot-status.json
+      - baseline-http-orders.json=../../../../tests/performance/k6/options/baseline/http-orders.json
+      - baseline-http-orders-status.json=../../../../tests/performance/k6/options/baseline/http-orders-status.json
+      - baseline-http-purchase.json=../../../../tests/performance/k6/options/baseline/http-purchase.json
+      - baseline-http-purchase-registered.json=../../../../tests/performance/k6/options/baseline/http-purchase-registered.json
 
 # Same local-only literals as ../aws-local. Not real credentials.
 secretGenerator:

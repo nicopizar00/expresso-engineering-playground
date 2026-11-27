@@ -1,12 +1,12 @@
 name: Punch performance — job
 
-# Run one Punch job that reads no earlier step's data, at one workload,
+# Run one Punch job that reads no earlier step's data, at one load,
 # against the Expresso stack on this runner. ./dev perf:forms --write
-# generates the marked option blocks from the job catalog and the
-# committed k6 options; _perf-execute.yml validates, runs, and records the run:
+# generates the marked option blocks from the job catalog only;
+# _perf-execute.yml validates, runs, and records the run:
 # docs/performance/orchestrator.md#github-actions-perf-job-and-perf-workflow.
 
-run-name: "perf-job: ${{ inputs.job }} (${{ inputs.workload }}) by @${{ github.actor }}"
+run-name: "perf-job: ${{ inputs.job }} (${{ inputs.load }}) by @${{ github.actor }}"
 
 on:
   workflow_dispatch:
@@ -24,18 +24,13 @@ on:
           - "http-purchase"
           - "http-purchase-registered"
           # END perf:forms jobs
-      workload:
-        description: Workload (browser jobs run the -browser preset and refuse the 5-minute workloads)
+      load:
+        description: "Load: quick runs 5 iterations; baseline runs the job's own profile"
         type: choice
-        default: 1 journey
+        default: quick
         options:
-          # BEGIN perf:forms workloads
-          - "1 journey"
-          - "5 journeys"
-          - "1 user for 5 minutes"
-          - "5 users for 5 minutes"
-          - "Custom: custom/status-regression.json"
-          # END perf:forms workloads
+          - quick
+          - baseline
 
 permissions:
   contents: read
@@ -47,4 +42,4 @@ jobs:
     with:
       kind: job
       selection: ${{ inputs.job }}
-      workload: ${{ inputs.workload }}
+      load: ${{ inputs.load }}

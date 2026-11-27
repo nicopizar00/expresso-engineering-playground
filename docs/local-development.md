@@ -172,8 +172,9 @@ docker compose -f infra/docker/compose.performance.yaml build k6
 
 Each `./dev perf:<job>` selects one repository-owned YAML job that
 Punch validates and runs once through Docker Compose; reports land in
-`tests/performance/k6/reports/` (`./dev perf:clean` removes them). `--config`
-picks the k6 load shape from `tests/performance/k6/options/`. Jobs,
+`tests/performance/k6/reports/` (`./dev perf:clean` removes them). `--quick`,
+`--baseline`, `--config`, and `--executor` pick the load (see
+[`performance/orchestrator.md`](performance/orchestrator.md#load)). Jobs,
 datasets, and thresholds: [`tests/performance/k6/README.md`](../tests/performance/k6/README.md).
 
 ## 9. Logs and teardown

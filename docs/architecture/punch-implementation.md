@@ -16,7 +16,8 @@ it never restates Punch's contracts.
 | [ADR 0006](../../vendor/punch/docs/decisions/0006-kubernetes-runtime.md)                                                                   | Why the second runtime is Argo Workflows and Python-free                                                                       |
 | [ADR 0007](../../vendor/punch/docs/decisions/0007-job-terminology.md)                                                                      | Why the YAML unit is a Punch job and a sequence of jobs a Punch workflow                                                       |
 | [Job Validation](../../vendor/punch/docs/jobs/validation.md)                                                                               | Run evidence contract (`reports/state/punch-run.json`)                                                                         |
-| [Spec: native k6 config](../../vendor/punch/docs/specs/spec-native-k6-config.md)                                                           | Load shape via `k6 run --config`                                                                                               |
+| [Spec: native k6 config](../../vendor/punch/docs/specs/spec-native-k6-config.md)                                                           | Preset and JSON loads via `k6 run --config`                                                                                    |
+| [ADR 0008](../../vendor/punch/docs/decisions/0008-load-parameters.md)                                                                      | Named loads, load parameters, and the `PUNCH_LOAD*` variables beside k6 options JSON                                           |
 | [Spec: consumer/producer switch](../../vendor/punch/docs/specs/spec-consumer-producer-switch.md)                                           | Data-source pickers and producer switching                                                                                     |
 | [Spec: target data sizing](../../vendor/punch/docs/specs/spec-target-data-sizing.md)                                                       | `spec.sizing` and `--size-for`                                                                                                 |
 
@@ -51,7 +52,7 @@ then maps Punch's typed result to `./dev` output and exit codes.
 - One `perf:*` command → one job → at most one Compose run (compose
   runtime) or one Argo Workflow (`--runtime k8s`).
 - Command names live in the Expresso registry, not in Punch.
-- Job YAML and native k6 configs are the only source of execution facts.
+- Job YAML, its baseline JSON, and the load flags are the only source of execution facts.
 - The adapter reads Punch's typed result, never its terminal output.
 - Data and sizing policy stay in Punch; repository paths and UX stay here.
 - A `vendor/punch` pointer bump must reference a commit already on Punch's

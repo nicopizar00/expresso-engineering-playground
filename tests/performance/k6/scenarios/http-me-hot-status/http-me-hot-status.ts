@@ -5,9 +5,9 @@
 // GET /me/hot-status and checks the response shape only — orders cool
 // after ORDER_COOL_DOWN_SECONDS, so hotCount may legitimately be 0.
 //
-// Load: the k6 config Punch passes as `k6 run --config` (default
-// options/5-iterations.json; a constant-vus soak works too). Tokens are
-// reusable and the endpoint is read-only.
+// Load: from loadOptions() (see below). With no load input k6 runs its
+// default single iteration; `--baseline` runs the job's baseline, a
+// constant-vus soak. Tokens are reusable and the endpoint is read-only.
 
 import http from "k6/http";
 import { check, sleep } from "k6";
@@ -15,6 +15,7 @@ import { SharedArray } from "k6/data";
 import exec from "k6/execution";
 import { url } from "../../config/env";
 import { hotStatusThresholds } from "../../config/thresholds";
+import { loadOptions } from "../../support/load";
 import { buildSummaryOutputs } from "../../support/report";
 
 interface TokenRow {
@@ -34,10 +35,12 @@ const tokens = new SharedArray<TokenRow>("auth-tokens", () =>
     }),
 );
 
-// Load shape (executor, VUs, iterations or duration) comes from the k6
-// config Punch passes as `k6 run --config`: the job's spec.k6.config
-// or an options/*.json preset. Exporting scenarios here would override it.
+// Load shape (executor, VUs, iterations or duration) comes from
+// loadOptions(): PUNCH_LOAD_* variables, or `k6 run --config` JSON (the
+// job's baseline or a preset) when PUNCH_LOAD=config. Spread it first so
+// thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
+  ...loadOptions(),
   thresholds: hotStatusThresholds,
   tags: { suite: "mini-commerce-http-me-hot-status" },
 };

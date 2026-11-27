@@ -8,6 +8,11 @@ GitHub Actions design below is implemented and verified on GitHub on
 sizing switch, on 2026-10-19 (Expresso `aaa58e5`, Punch `9a4b79b`). Local
 setup and the start page still need decisions.
 
+> NOTE: the sections below that describe the `workload` input, the data
+> sizing checkbox, and spec version 2 describe forms that were replaced by one
+> `load` input (`quick` or `baseline`) and spec version 3; see
+> [`performance/orchestrator.md`](../performance/orchestrator.md#github-actions-perf-job-and-perf-workflow).
+
 Goal: a person who has never run a Punch job on Expresso picks the right
 entry point, runs one job or a workflow, and reads the result, from one
 page, without reading code.

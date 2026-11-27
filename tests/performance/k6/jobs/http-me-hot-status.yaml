@@ -10,7 +10,7 @@ spec:
     service: k6
   k6:
     script: /scripts/scenarios/http-me-hot-status/http-me-hot-status.js
-    config: tests/performance/k6/options/5-iterations.json
+    baseline: tests/performance/k6/options/baseline/http-me-hot-status.json
   environment:
     forward: [BASE_URL]
   outputs:

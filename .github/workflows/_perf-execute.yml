@@ -18,15 +18,10 @@ on:
         description: The job name (job) or workflow label (workflow)
         type: string
         required: true
-      workload:
-        description: The workload label; the dispatcher applies it to the last step, or to every step when sizing is false
+      load:
+        description: quick or baseline; the dispatcher plans it per kind
         type: string
         required: true
-      sizing:
-        description: Size each earlier step for its reader; false runs the workload on every step
-        type: boolean
-        required: false
-        default: true
 
 permissions:
   contents: read
@@ -62,8 +57,7 @@ jobs:
           # Form values reach Python as data, never as script text.
           PERF_KIND: ${{ inputs.kind }}
           PERF_SELECTION: ${{ inputs.selection }}
-          PERF_WORKLOAD: ${{ inputs.workload }}
-          PERF_SIZING: ${{ inputs.sizing }}
+          PERF_LOAD: ${{ inputs.load }}
           PERF_RUNNER_LABEL: ubuntu-latest
         run: ./dev perf:dispatch
       - name: Plan the run

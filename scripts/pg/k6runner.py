@@ -27,12 +27,15 @@ from punch.execution import (
     confirm_delete_consumed,
     confirm_docker_run,
     data_environment,
+    data_row_count,
     execute_job,
     required_data_paths,
     resolve_data_args,
     validate_produce,
 )
-from punch.job import JobError, K6Job, load_job, read_k6_config
+from punch.job import JobError, K6Job, load_job
+from punch.load import LoadError, add_load_arguments, load_from_arguments, load_summary
+from punch.sizing import dataset_shortfall_warnings
 
 
 def default_base_url(port: int = BFF_PORT) -> str:
@@ -85,26 +88,8 @@ def _parse_data_args(job_name: str, args: Sequence[str]) -> argparse.Namespace:
         help="Read a dataset from PATH (beneath the job's data directory), or "
         "'default' to skip an optional dataset and use the scenario's built-in data.",
     )
-    parser.add_argument(
-        "--config",
-        default=None,
-        metavar="PRESET|PATH",
-        help="k6 options JSON for `k6 run --config`: a preset name from "
-        "tests/performance/k6/options/ or a file path (default: the job's "
-        "spec.k6.config).",
-    )
+    add_load_arguments(parser)
     return parser.parse_args(list(args))
-
-
-def resolve_config(value: Optional[str]) -> Optional[Path]:
-    """A preset name (options/<name>.json) or a path to a k6 options JSON."""
-    if value is None:
-        return None
-    path = Path(value)
-    if not path.is_file() and (PERF_OPTIONS_DIR / f"{value}.json").is_file():
-        path = PERF_OPTIONS_DIR / f"{value}.json"
-    read_k6_config(path)
-    return path.resolve()
 
 
 def _announce_data(job: K6Job, catalog: JobCatalog, produce: Sequence[str]) -> None:
@@ -143,7 +128,7 @@ def execute_k6(
     interactive: bool = True,
 ) -> Tuple[int, Optional[ExecutionResult]]:
     """run_k6 plus Punch's execution result (None when the job, its
-    arguments, or its config could not be loaded).
+    arguments, or its load could not be loaded).
 
     `interactive=False` never prompts: no Docker confirmation and no offer to
     delete consumed data, which a later workflow step may still read.
@@ -155,8 +140,8 @@ def execute_k6(
         catalog = load_catalog(PERF_JOBS_DIR)
         produce = validate_produce(job, parsed.produce)
         overrides, choices = resolve_data_args(job, parsed.data)
-        config = resolve_config(parsed.config) or job.k6_config
-    except (JobError, CatalogError, ValueError) as error:
+        load = load_from_arguments(parsed, job, PERF_OPTIONS_DIR)
+    except (JobError, CatalogError, LoadError, ValueError) as error:
         fail(f"Could not prepare k6 job {job_name}: {error}")
         return 1, None
 
@@ -166,7 +151,7 @@ def execute_k6(
 
     info(f"Target  : {base_url}")
     info(f"Scenario: {job.k6_script}")
-    info(f"Config  : {config.name if config is not None else 'script options'}")
+    info(f"Load    : {load_summary(load)}")
     print()
 
     if ("localhost" in base_url or "host.docker.internal" in base_url) and not port_in_use(
@@ -179,11 +164,22 @@ def execute_k6(
         print()
 
     _announce_data(job, catalog, produce)
+    # An absent or empty dataset fails Punch's preflight instead.
+    row_counts = {
+        dataset: data_row_count(path)
+        for dataset, path in required_data_paths(job, overrides).items()
+    }
+    existing = {dataset: rows for dataset, rows in row_counts.items() if rows > 0}
+    shortfalls = dataset_shortfall_warnings(job, load, existing)
+    for line in shortfalls:
+        warn(line.removeprefix("[punch] warning: "))
+    if shortfalls:
+        print()
     command = build_compose_run_command(
         job,
         environment,
         data_env=data_environment(job, overrides, choices),
-        config=config,
+        load=load,
     )
     # An explicit --produce is already a deliberate, scripted choice, so it
     # also skips the Docker prompt.
@@ -204,7 +200,7 @@ def execute_k6(
         stdout=sys.stdout,
         stderr=sys.stderr,
         log_path=PERF_REPORTS_DIR / "logs" / f"k6-{job.name}.log",
-        config=config,
+        load=load,
     )
     print()
     if result.child_exit_code is not None and interactive:

@@ -10,7 +10,7 @@ spec:
     service: k6-browser
   k6:
     script: /scripts/scenarios/browser-purchase/browser-purchase.js
-    config: tests/performance/k6/options/5-iterations-browser.json
+    baseline: tests/performance/k6/options/baseline/browser-purchase.json
   environment:
     forward: [BASE_URL]
   outputs:
@@ -25,4 +25,4 @@ spec:
         targets: [http-orders-status]
   sizing:
     iterationSeconds: 7.6   # measured: 1 VU × 10 iterations, durationMs / 10
-    maxSeconds: 270         # 30 s under the default config's 5m maxDuration
+    maxSeconds: 270         # a sized run's maxDuration is maxSeconds + 30 s

@@ -1,18 +1,22 @@
 """perf:workflow — run repository k6 jobs in order; a step's datasets feed
 the steps after it.
 
-    ./dev perf:workflow <job>[:<shape>] [<job>[:<shape>] ...] [--plan]
+    ./dev perf:workflow <job>[:<load>] [<job>[:<load>] ...] [load flags] [--plan]
     ./dev perf:workflow --spec <spec.json> [--plan]
 
 The whole workflow is planned before Docker starts; then each step runs through
-the same Punch path as `./dev perf:<job>` (pg.k6runner.execute_k6). A
-load is `auto`, a preset stem from tests/performance/k6/options/, or (from
-`--spec`) a custom k6 options JSON beneath that directory. A step whose data a
-later step reads is sized for that reader with Punch's size_producer when its
-load is `auto` (resolved from the last step back); any other `auto` step keeps
-its job's spec.k6.config. Browser jobs run a preset's `-browser`
-variant, and every browser step's resolved config must stay within
-MAX_BROWSER_VUS. `none` marks an empty step; empty steps may only trail.
+the same Punch path as `./dev perf:<job>` (pg.k6runner.execute_k6), with the
+shared load flags that Step.run_args builds. A step's load is `auto`, a named
+load (`default`, `quick`, `baseline`), a preset stem from
+tests/performance/k6/options/, or (from `--spec`) a custom k6 options JSON
+beneath that directory or load parameters. The shared load flags (`--quick`,
+`--executor ...`) set the last step's load. A step whose data a later step
+reads is sized for that reader with Punch's size_producer when its load is
+`auto` (resolved from the last step back); any other `auto` step runs
+`default`. An unsized writer whose load writes fewer rows than its first
+reader reads gets a warning. Browser jobs run a preset's `-browser` variant,
+and every browser step's load must stay within MAX_BROWSER_VUS. `none` marks
+an empty step; empty steps may only trail.
 
 A step reads each dataset from the latest earlier step that writes it. Only
 those writers run with --produce, and an optional dataset that no earlier step
@@ -47,34 +51,50 @@ from pg.paths import (
 from pg.perf_spec import (
     AUTO,
     CUSTOM,
+    PARAMETERS,
     PRESET,
     SpecError,
     StepRequest,
     custom_config_path,
     load_spec,
-    preset_name,
 )
 
 # pg.paths initializes PUNCH_SRC before these public Punch imports.
 from punch.catalog import CatalogError, JobCatalog, load_catalog
 from punch.execution import DEFAULT_DATA, ExecutionResult
 from punch.job import JobError, K6Job, read_k6_config
+from punch.load import (
+    DEFAULT_LOAD,
+    NAMED_LOADS,
+    VALUES,
+    Load,
+    LoadError,
+    add_load_arguments,
+    config_load,
+    load_evidence,
+    load_flags,
+    load_summary,
+    named_load,
+    parameters_load,
+    parse_parameters,
+    peak_vus,
+    scenario,
+)
 from punch.sizing import (
     SizingError,
     SizingPlan,
     rows_needed,
     size_producer,
     sizing_evidence,
+    written_rows_warning,
 )
 
 EMPTY = "none"
 BROWSER_SERVICE = "k6-browser"
 BROWSER_SUFFIX = "-browser"
-# Starting cap for a sized browser step: one Chromium per vCPU of a 4-vCPU
+# Starting cap for a browser step: one Chromium per vCPU of a 4-vCPU
 # GitHub-hosted runner that also runs the app. Not measured yet.
 MAX_BROWSER_VUS = 4
-FIXED_VU_EXECUTORS = ("shared-iterations", "per-vu-iterations", "constant-vus")
-ARRIVAL_RATE_EXECUTORS = ("constant-arrival-rate", "ramping-arrival-rate")
 WORKFLOW_REPORTS_DIR = PERF_REPORTS_DIR / "workflow"
 METRIC_KEYS = ("totalRequests", "errorRate", "p90Ms", "checkPassRate", "durationMs")
 OUTCOME_HEADINGS = {
@@ -95,20 +115,24 @@ LATENCY_METRICS = ("http_req_duration", "browser_http_req_duration")
 CHECK_METRICS = ("checks",)
 
 
-def shapes(options_dir: Path = PERF_OPTIONS_DIR) -> Tuple[str, ...]:
-    """`auto` plus every preset stem that is not a browser variant."""
-    presets = sorted(
+def _presets(options_dir: Path) -> List[str]:
+    """Every preset stem directly beneath `options_dir` that is not a browser variant."""
+    return sorted(
         path.stem for path in options_dir.glob("*.json") if not path.stem.endswith(BROWSER_SUFFIX)
     )
-    return (AUTO, *presets)
+
+
+def shapes(options_dir: Path = PERF_OPTIONS_DIR) -> Tuple[str, ...]:
+    """The loads a `<job>:<load>` step names: `auto`, the named loads, then the presets."""
+    return (AUTO, *NAMED_LOADS, *_presets(options_dir))
 
 
 def browser_shapes(options_dir: Path = PERF_OPTIONS_DIR) -> Tuple[str, ...]:
-    """Shapes with a `-browser` preset, the only ones a browser step can run."""
+    """Presets with a `-browser` twin, the only presets a browser step can run."""
     return tuple(
-        shape
-        for shape in shapes(options_dir)[1:]
-        if (options_dir / f"{shape}{BROWSER_SUFFIX}.json").is_file()
+        stem
+        for stem in _presets(options_dir)
+        if (options_dir / f"{stem}{BROWSER_SUFFIX}.json").is_file()
     )
 
 
@@ -120,28 +144,62 @@ def _and(items: Sequence[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
+def _request_step(job: str, load: str) -> StepRequest:
+    """A step request for `load`: auto, a named load (its own mode), or a preset stem."""
+    if load == AUTO:
+        return StepRequest(job)
+    if load in NAMED_LOADS:
+        return StepRequest(job, load)
+    return StepRequest(job, PRESET, load)
+
+
 def parse_steps(raw: Sequence[str]) -> List[StepRequest]:
-    """`<job>[:<shape>]` items as step requests; the shape defaults to auto."""
+    """`<job>[:<load>]` items as step requests; the load defaults to auto."""
     steps: List[StepRequest] = []
     for item in raw:
-        job, _, shape = item.partition(":")
-        job, shape = job.strip(), shape.strip() or AUTO
-        steps.append(StepRequest(job) if shape == AUTO else StepRequest(job, PRESET, shape))
+        job, _, load = item.partition(":")
+        steps.append(_request_step(job.strip(), load.strip() or AUTO))
     return steps
+
+
+def request_from_arguments(
+    args: argparse.Namespace, job_name: str, options_dir: Path = PERF_OPTIONS_DIR
+) -> Optional[StepRequest]:
+    """The last step's request from the shared load flags; None when none was given.
+
+    `--config` takes a named load, a preset stem, or a JSON beneath
+    `options_dir` (relative to it, or a file path inside it)."""
+    given: Dict[str, str] = {}
+    for value in VALUES:
+        text = getattr(args, value.flag[2:].replace("-", "_"), None)
+        if text is not None:
+            given[value.key] = text
+    if args.executor is None and given:
+        flags = ", ".join(value.flag for value in VALUES if value.key in given)
+        raise LoadError(f"{flags} requires --executor")
+    if args.quick:
+        return _request_step(job_name, "quick")
+    if args.baseline:
+        return _request_step(job_name, "baseline")
+    if args.executor is not None:
+        return StepRequest(job_name, PARAMETERS, parameters={"executor": args.executor, **given})
+    if args.config is None:
+        return None
+    if not args.config.endswith(".json"):
+        return _request_step(job_name, args.config)
+    path, root = Path(args.config), options_dir.resolve()
+    if path.is_file() and path.resolve().is_relative_to(root):
+        return StepRequest(job_name, CUSTOM, path.resolve().relative_to(root).as_posix())
+    return StepRequest(job_name, CUSTOM, args.config)
 
 
 @dataclass
 class Step:
     number: int
     job: K6Job
-    # auto, a preset stem, or "custom"
-    shape: str
-    # The custom config's path beneath tests/performance/k6/options/
-    custom: Optional[str] = None
-    # The preset or spec.k6.config file; None when sized or when the job has none.
-    config_path: Optional[Path] = None
-    # The k6 options this step runs with (a sized step's generated config).
-    config: Dict[str, Any] = field(default_factory=dict)
+    request: StepRequest
+    # What the step runs; None until an auto step is resolved.
+    load: Optional[Load] = None
     sizing: Optional[SizingPlan] = None
     sized_for: Optional[int] = None
     produce: List[str] = field(default_factory=list)
@@ -153,7 +211,6 @@ class Step:
     readers: Dict[str, List[int]] = field(default_factory=dict)
     # dataset -> rows its first reader reads, when estimable
     rows_needed: Dict[str, int] = field(default_factory=dict)
-    resolved: bool = False
 
     @property
     def name(self) -> str:
@@ -163,20 +220,23 @@ class Step:
     def browser(self) -> bool:
         return self.job.compose_service == BROWSER_SERVICE
 
-    def shape_label(self) -> str:
-        if self.shape == CUSTOM:
-            return f"custom: {self.custom}"
-        if self.shape != AUTO:
-            return preset_name(self.shape, self.config_path.stem if self.config_path else None)
-        if not self.resolved:
-            return self.shape
+    def label(self) -> str:
+        """The plan's load text: the preset or custom file, the sizing, or the load summary."""
+        mode = self.request.mode
+        if mode == CUSTOM:
+            return f"custom: {self.request.value}"
+        if self.load is None:
+            return mode
+        if mode == PRESET:
+            # A browser step names the `-browser` twin it runs.
+            return self.load.config.stem
         if self.sizing is not None:
             return (
                 f"auto: sized for step {self.sized_for} "
                 f"({_count(self.sizing.iterations, 'iteration')}, {_count(self.sizing.vus, 'VU')})"
             )
-        config = self.config_path.stem if self.config_path is not None else "script options"
-        return f"auto: {config}"
+        summary = load_summary(self.load)
+        return f"{AUTO}: {summary}" if mode == AUTO else summary
 
     def data_label(self) -> str:
         parts = [f"reads {dataset} from step {writer}" for dataset, writer in self.reads.items()]
@@ -184,15 +244,10 @@ class Step:
         parts += [f"writes {dataset}" for dataset in self.produce]
         return "; ".join(parts) or "none"
 
-    def run_args(self, sized_config: Optional[Path] = None) -> List[str]:
-        """The `./dev perf:<job>` arguments for this step."""
-        args: List[str] = []
-        if sized_config is not None:
-            args += ["--config", str(sized_config)]
-        elif self.shape == CUSTOM and self.config_path is not None:
-            args += ["--config", str(self.config_path)]
-        elif self.shape != AUTO and self.config_path is not None:
-            args += ["--config", self.config_path.stem]
+    def run_args(self) -> List[str]:
+        """The `./dev perf:<job>` arguments for this step: its load flags and data."""
+        assert self.load is not None, "plan the workflow before running its steps"
+        args = load_flags(self.load)
         for dataset in self.produce:
             args += ["--produce", dataset]
         for dataset in self.defaults:
@@ -209,18 +264,44 @@ class Plan:
     requested: List[str] = field(default_factory=list)
 
 
-def _preset_path(job: K6Job, shape: str, options_dir: Path) -> Optional[Path]:
+def _preset_load(job: K6Job, stem: str, options_dir: Path) -> Load:
+    """A preset's load; a browser job runs the preset's `-browser` twin."""
+    if stem not in _presets(options_dir):
+        raise LoadError(f"unknown load {stem!r}; use one of: {', '.join(shapes(options_dir))}")
     if job.compose_service != BROWSER_SERVICE:
-        return options_dir / f"{shape}.json"
-    path = options_dir / f"{shape}{BROWSER_SUFFIX}.json"
-    return path if path.is_file() else None
+        return config_load(options_dir / f"{stem}.json")
+    twin = options_dir / f"{stem}{BROWSER_SUFFIX}.json"
+    if not twin.is_file():
+        raise LoadError(
+            f"a browser job has no {stem} preset; use one of: "
+            f"{', '.join(browser_shapes(options_dir))}"
+        )
+    return config_load(twin)
+
+
+def _parameters_load(parameters: Dict[str, Any]) -> Load:
+    """A spec's parameters (an executor plus string or integer values) as a load."""
+    raw = {key: str(value) for key, value in parameters.items() if key != "executor"}
+    return parameters_load(parse_parameters(str(parameters.get("executor")), raw))
+
+
+def _request_load(request: StepRequest, job: K6Job, options_dir: Path) -> Optional[Load]:
+    """The load a non-auto request names; None for auto, which planning resolves."""
+    if request.mode == AUTO:
+        return None
+    if request.mode in NAMED_LOADS:
+        return named_load(request.mode, job)
+    if request.mode == PRESET:
+        return _preset_load(job, request.value or "", options_dir)
+    if request.mode == CUSTOM:
+        return config_load(custom_config_path(request.value or "", options_dir))
+    return _parameters_load(request.parameters or {})
 
 
 def _select_steps(
     entries: Sequence[StepRequest], catalog: JobCatalog, options_dir: Path, plan: Plan
 ) -> None:
     """Check names, loads, and gaps; fill plan.steps with the non-empty steps."""
-    presets = shapes(options_dir)[1:]
     last = max((index for index, entry in enumerate(entries) if entry.job != EMPTY), default=-1)
     if last < 0:
         plan.errors.append("no job selected; step 1 needs one")
@@ -229,7 +310,9 @@ def _select_steps(
         number, name = index + 1, entry.job
         if index > last:
             if entry.mode != AUTO:
-                plan.warnings.append(f"step {number} is empty; its shape {entry.value} is ignored")
+                plan.warnings.append(
+                    f"step {number} is empty; its load {entry.value or entry.mode} is ignored"
+                )
             continue
         if name == EMPTY:
             plan.errors.append(
@@ -243,36 +326,12 @@ def _select_steps(
                 f"step {number}: unknown job {name!r}; " f"known: {', '.join(sorted(catalog.jobs))}"
             )
             continue
-        if entry.mode == PRESET and entry.value not in presets:
-            plan.errors.append(
-                f"step {number} {name}: unknown shape {entry.value!r}; "
-                f"use one of: {', '.join(shapes(options_dir))}"
-            )
+        try:
+            load = _request_load(entry, job, options_dir)
+        except (LoadError, SpecError) as error:
+            plan.errors.append(f"step {number} {name}: {error}")
             continue
-        step = Step(number, job, entry.value if entry.mode == PRESET else entry.mode)
-        if entry.mode == PRESET:
-            step.config_path = _preset_path(job, entry.value, options_dir)
-            if step.config_path is None:
-                plan.errors.append(
-                    f"step {number} {name}: a browser job has no "
-                    f"{preset_name(entry.value)} preset; use one of: "
-                    f"{', '.join(preset_name(shape) for shape in browser_shapes(options_dir))}"
-                )
-                continue
-        elif entry.mode == CUSTOM:
-            step.custom = entry.value
-            try:
-                step.config_path = custom_config_path(entry.value or "", options_dir)
-            except SpecError as error:
-                plan.errors.append(f"step {number} {name}: {error}")
-                continue
-        if entry.mode != AUTO:
-            try:
-                step.config = read_k6_config(step.config_path)
-            except JobError as error:
-                plan.errors.append(f"step {number} {name}: {error}")
-                continue
-        plan.steps.append(step)
+        plan.steps.append(Step(number, job, entry, load))
 
 
 def _link_data(catalog: JobCatalog, plan: Plan) -> None:
@@ -329,7 +388,7 @@ def _sizing_reader(step: Step, by_number: Dict[int, Step]) -> Optional[Step]:
 def _load_owner(reader: Step, by_number: Dict[int, Step]) -> Step:
     """The step whose load sets `reader`'s size: follow each auto reader to its own
     reader, sized or not, until a step with a load of its own or no reader."""
-    while reader.shape == AUTO:
+    while reader.request.mode == AUTO:
         following = _sizing_reader(reader, by_number)
         if following is None:
             break
@@ -337,87 +396,47 @@ def _load_owner(reader: Step, by_number: Dict[int, Step]) -> Step:
     return reader
 
 
-def _resolve_configs(catalog: JobCatalog, plan: Plan) -> None:
-    """Resolve each step's k6 options from the last step back, sizing auto writers."""
+def _resolve_loads(catalog: JobCatalog, plan: Plan) -> None:
+    """Resolve each auto step's load from the last step back, sizing auto writers;
+    then estimate the rows each reader reads and warn about unsized shortfalls."""
     by_number = {step.number: step for step in plan.steps}
     for step in reversed(plan.steps):
-        step.resolved = True
-        if step.shape != AUTO:
-            continue  # read when the step was selected
+        if step.request.mode != AUTO:
+            continue  # resolved when the step was selected
+        step.load = DEFAULT_LOAD
         reader = _sizing_reader(step, by_number)
-        if reader is not None:
-            preset = reader.config_path.stem if reader.config_path is not None else None
-            try:
-                sizing = size_producer(step.job, reader.name, catalog, reader.config, preset=preset)
-            except SizingError as error:
-                plan.warnings.append(
-                    f"step {step.number} {step.name}: not sized for step {reader.number} "
-                    f"({error}); it runs its default config"
-                )
-            else:
-                step.sizing, step.sized_for, step.config = (
-                    sizing,
-                    reader.number,
-                    dict(sizing.config),
-                )
-                if step.browser and sizing.vus > MAX_BROWSER_VUS:
-                    owner = _load_owner(reader, by_number)
-                    plan.errors.append(
-                        f"step {step.number} {step.name}: sized for step {reader.number} "
-                        f"{reader.name} at {reader.shape_label()}, it needs {sizing.vus} browser "
-                        f"VUs; the cap is {MAX_BROWSER_VUS}. Pick a smaller load for step "
-                        f"{owner.number} {owner.name}"
-                    )
-                continue
-        step.config_path = step.job.k6_config
-        step.config = read_k6_config(step.config_path) if step.config_path is not None else {}
+        if reader is None:
+            continue
+        try:
+            # A reader is later, so its load is already resolved.
+            sizing = size_producer(step.job, reader.name, catalog, reader.load)
+        except (SizingError, LoadError) as error:
+            plan.warnings.append(
+                f"step {step.number} {step.name}: not sized for step {reader.number} "
+                f"({error}); it runs default"
+            )
+            continue
+        step.sizing, step.sized_for, step.load = sizing, reader.number, sizing.load
+        if step.browser and sizing.vus > MAX_BROWSER_VUS:
+            owner = _load_owner(reader, by_number)
+            plan.errors.append(
+                f"step {step.number} {step.name}: sized for step {reader.number} "
+                f"{reader.name} at {reader.label()}, it needs {sizing.vus} browser "
+                f"VUs; the cap is {MAX_BROWSER_VUS}. Pick a smaller load for step "
+                f"{owner.number} {owner.name}"
+            )
     for step in plan.steps:
         for dataset, readers in step.readers.items():
             reader = by_number[readers[0]]
             try:
-                step.rows_needed[dataset] = rows_needed(reader.job, reader.config)
+                step.rows_needed[dataset] = rows_needed(reader.job, reader.load)
             except SizingError:
                 pass
-
-
-def _whole(source: Dict[str, Any], key: str, default: Optional[int] = None) -> int:
-    value = source.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{key} must be a whole number")
-    return value
-
-
-def _stages_peak(stages: Any, start: int) -> int:
-    if not isinstance(stages, list) or not stages:
-        raise ValueError("stages must be a non-empty list")
-    if not all(isinstance(stage, dict) for stage in stages):
-        raise ValueError("each stage must be an object")
-    return max([start, *(_whole(stage, "target") for stage in stages)])
-
-
-def _scenario_peak(name: str, scenario: Any) -> int:
-    if not isinstance(scenario, dict):
-        raise ValueError(f"scenario {name} must be an object")
-    executor = scenario.get("executor")
-    if executor in FIXED_VU_EXECUTORS:
-        return _whole(scenario, "vus", 1)
-    if executor == "ramping-vus":
-        return _stages_peak(scenario.get("stages"), _whole(scenario, "startVUs", 1))
-    if executor in ARRIVAL_RATE_EXECUTORS:
-        return _whole(scenario, "maxVUs" if "maxVUs" in scenario else "preAllocatedVUs")
-    raise ValueError(f"scenario {name} uses executor {json.dumps(executor)}")
-
-
-def peak_vus(config: Dict[str, Any]) -> int:
-    """The most VUs `config` can run at once; scenarios count as if concurrent."""
-    scenarios = config.get("scenarios")
-    if scenarios is not None:
-        if not isinstance(scenarios, dict) or not scenarios:
-            raise ValueError("scenarios must be a non-empty object")
-        return sum(_scenario_peak(name, scenario) for name, scenario in scenarios.items())
-    if "stages" in config:
-        return _stages_peak(config["stages"], _whole(config, "vus", 1))
-    return _whole(config, "vus", 1)
+        if step.sizing is None and step.readers:
+            first = by_number[min(n for readers in step.readers.values() for n in readers)]
+            warning = written_rows_warning(step.job, step.load, first.job, first.load)
+            if warning is not None:
+                plan.warnings.append(warning.removeprefix("[punch] warning: "))
 
 
 def _runs_chromium(config: Dict[str, Any]) -> bool:
@@ -426,37 +445,50 @@ def _runs_chromium(config: Dict[str, Any]) -> bool:
     scenarios = config.get("scenarios")
     if not isinstance(scenarios, dict) or not scenarios:
         return False
-    for scenario in scenarios.values():
-        options = scenario.get("options") if isinstance(scenario, dict) else None
+    for entry in scenarios.values():
+        options = entry.get("options") if isinstance(entry, dict) else None
         browser = options.get("browser") if isinstance(options, dict) else None
         if not isinstance(browser, dict) or not isinstance(browser.get("type"), str):
             return False
     return True
 
 
+def _load_options(load: Load) -> Dict[str, Any]:
+    """The k6 options a load runs: its JSON file, or one scenario of its parameters."""
+    if load.parameters is not None:
+        return {"scenarios": {"default": scenario(load.parameters)}}
+    assert load.config is not None
+    return read_k6_config(load.config)
+
+
 def _check_browser_vus(plan: Plan) -> None:
-    """Every browser step's resolved config runs Chromium within MAX_BROWSER_VUS."""
+    """Every unsized browser step's load runs Chromium within MAX_BROWSER_VUS."""
     for step in plan.steps:
         if not step.browser or step.sizing is not None:
             continue  # a sized step was checked when it was sized
-        if step.shape == CUSTOM and not _runs_chromium(step.config):
+        try:
+            options = _load_options(step.load)
+        except JobError as error:
+            plan.errors.append(f"step {step.number} {step.name}: {error}")
+            continue
+        if step.request.mode == CUSTOM and not _runs_chromium(options):
             plan.errors.append(
-                f"step {step.number} {step.name}: {step.shape_label()} must set "
+                f"step {step.number} {step.name}: {step.label()} must set "
                 "options.browser.type on every scenario; see "
                 "tests/performance/k6/options/1-iteration-browser.json"
             )
             continue
         try:
-            peak = peak_vus(step.config)
-        except ValueError as error:
+            peak = peak_vus(options)
+        except LoadError as error:
             plan.errors.append(
                 f"step {step.number} {step.name}: cannot tell how many browser VUs "
-                f"{step.shape_label()} runs ({error}); the cap is {MAX_BROWSER_VUS}"
+                f"{step.label()} runs ({error}); the cap is {MAX_BROWSER_VUS}"
             )
             continue
         if peak > MAX_BROWSER_VUS:
             plan.errors.append(
-                f"step {step.number} {step.name}: {step.shape_label()} runs up to {peak} "
+                f"step {step.number} {step.name}: {step.label()} runs up to {peak} "
                 f"browser VUs; the cap is {MAX_BROWSER_VUS}"
             )
 
@@ -472,7 +504,7 @@ def plan_workflow(
     if not plan.errors:
         _link_data(catalog, plan)
     if not plan.errors:
-        _resolve_configs(catalog, plan)
+        _resolve_loads(catalog, plan)
         _check_browser_vus(plan)
     return plan
 
@@ -567,12 +599,7 @@ def run_workflow(plan: Plan, reports_dir: Path = WORKFLOW_REPORTS_DIR) -> int:
         if exit_code != 0:
             records.append(StepRecord(step, "skipped"))
             continue
-        sized_config = None
-        if step.sizing is not None:
-            reports_dir.mkdir(parents=True, exist_ok=True)
-            sized_config = reports_dir / f"step-{step.number}-{step.name}.k6-config.json"
-            sized_config.write_text(json.dumps(step.config, indent=2) + "\n", encoding="utf-8")
-        args = step.run_args(sized_config)
+        args = step.run_args()
         header(f"Workflow step {step.number}/{total}: {step.name}")
         info(f"Same as: ./dev perf:{step.name} {' '.join(args)}".rstrip())
         print()
@@ -728,10 +755,10 @@ def _step_evidence(step: Step, record: Optional[StepRecord]) -> Dict[str, Any]:
     entry: Dict[str, Any] = {
         "step": step.number,
         "job": step.name,
-        "shape": step.shape,
-        "customConfig": step.custom,
-        "config": step.shape_label(),
-        "k6Config": step.config,
+        "request": step.request.mode,
+        "customConfig": step.request.value if step.request.mode == CUSTOM else None,
+        "config": step.label(),
+        "load": load_evidence(step.load) if step.load is not None else None,
         "data": step.data_label(),
         "produce": step.produce,
         "reads": step.reads,
@@ -797,7 +824,7 @@ def annotate(errors: Sequence[str], warnings: Sequence[str], title: str) -> None
 def _print_plan(plan: Plan) -> None:
     header("Punch workflow plan")
     for step in plan.steps:
-        info(f"step {step.number}  {bold(step.name)}  {step.shape_label()}  ({step.data_label()})")
+        info(f"step {step.number}  {bold(step.name)}  {step.label()}  ({step.data_label()})")
     for message in plan.warnings:
         warn(message)
     for message in plan.errors:
@@ -821,9 +848,9 @@ def run(args: Sequence[str]) -> int:
     parser.add_argument(
         "steps",
         nargs="*",
-        metavar="JOB[:SHAPE]",
-        help=f"A job and its shape ({', '.join(shapes())}; default auto). "
-        f"'{EMPTY}' marks an empty trailing step.",
+        metavar="JOB[:LOAD]",
+        help=f"A job and its load ({', '.join(shapes())}; default auto). "
+        f"'{EMPTY}' marks an empty trailing step. The load flags set the last step's load.",
     )
     parser.add_argument(
         "--spec",
@@ -836,17 +863,34 @@ def run(args: Sequence[str]) -> int:
         action="store_true",
         help="Validate and size the workflow, write its summary, and stop before Docker.",
     )
+    add_load_arguments(parser)
     parsed = parser.parse_args(list(args))
     if parsed.spec and parsed.steps:
         parser.error("--spec replaces positional steps; give one or the other")
     if not parsed.spec and not parsed.steps:
-        parser.error("give at least one JOB[:SHAPE], or --spec PATH")
+        parser.error("give at least one JOB[:LOAD], or --spec PATH")
+    entries = parse_steps(parsed.steps)
+    filled = [index for index, entry in enumerate(entries) if entry.job != EMPTY]
+    try:
+        request = request_from_arguments(parsed, entries[filled[-1]].job if filled else EMPTY)
+    except LoadError as error:
+        parser.error(str(error))
+    if request is not None and parsed.spec:
+        parser.error("the load flags conflict with --spec; a spec sets every step's load")
+    if request is not None and filled:
+        last = parsed.steps[filled[-1]]
+        if last.partition(":")[2].strip():
+            parser.error(
+                f"the load flags set the last step's load and conflict with {last}; "
+                "drop the suffix or the flags"
+            )
+        entries[filled[-1]] = request
     try:
         catalog = load_catalog(PERF_JOBS_DIR)
         if parsed.spec:
             plan = _plan_spec(repo_path(parsed.spec), catalog)
         else:
-            plan = plan_workflow(parse_steps(parsed.steps), catalog)
+            plan = plan_workflow(entries, catalog)
     except (CatalogError, JobError) as error:
         fail(f"Could not plan the workflow: {error}")
         return 1

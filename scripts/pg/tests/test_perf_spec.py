@@ -10,14 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from pg.perf_spec import (  # noqa: E402
     AUTO,
+    BASELINE,
     CUSTOM,
+    DEFAULT,
+    PARAMETERS,
     PRESET,
+    QUICK,
     SpecError,
     StepRequest,
     custom_config_path,
     load_spec,
     parse_spec,
-    preset_name,
     spec_document,
     write_spec,
 )
@@ -61,18 +64,6 @@ class CustomConfigPathTests(unittest.TestCase):
         self.reject("custom/link.json", "resolves outside tests/performance/k6/options/")
 
 
-class PresetNameTests(unittest.TestCase):
-    def test_a_preset_reads_as_its_form_label_then_its_file(self) -> None:
-        self.assertEqual(preset_name("1-iteration"), "1 journey (1-iteration)")
-        self.assertEqual(preset_name("5-vu-5m"), "5 users for 5 minutes (5-vu-5m)")
-        self.assertEqual(
-            preset_name("1-iteration", "1-iteration-browser"), "1 journey (1-iteration-browser)"
-        )
-
-    def test_a_preset_without_a_form_label_keeps_its_stem(self) -> None:
-        self.assertEqual(preset_name("9-vu-1h"), "9-vu-1h")
-
-
 class SpecDocumentTests(unittest.TestCase):
     STEPS = [
         StepRequest("http-cart"),
@@ -84,7 +75,7 @@ class SpecDocumentTests(unittest.TestCase):
         self.assertEqual(
             spec_document(self.STEPS),
             {
-                "version": 2,
+                "version": 3,
                 "steps": [
                     {"job": "http-cart", "load": {"mode": "auto"}},
                     {"job": "http-orders", "load": {"mode": "preset", "value": "5-vu-5m"}},
@@ -103,34 +94,88 @@ class SpecDocumentTests(unittest.TestCase):
             parse_spec(document)
         self.assertEqual(
             str(caught.exception),
-            'spec version 1 is no longer read: set "version": 2 and rename each '
+            'spec version 1 is no longer read: set "version": 3 and rename each '
             'step\'s "workflow" to "job"',
         )
 
-    def test_a_version_2_spec_names_each_step_job(self) -> None:
+    def test_version_3_round_trips_every_mode(self) -> None:
+        params = {"executor": "constant-vus", "vus": 5, "duration": "2m"}
+        first = [
+            StepRequest("a"),
+            StepRequest("b", DEFAULT),
+            StepRequest("c", QUICK),
+            StepRequest("d", BASELINE),
+        ]
+        second = [
+            StepRequest("e", PRESET, "5-vu-5m"),
+            StepRequest("f", CUSTOM, "custom/x.json"),
+            StepRequest("g", PARAMETERS, parameters=params),
+        ]
+        self.assertEqual(parse_spec(spec_document(first)), first)
+        self.assertEqual(parse_spec(spec_document(second)), second)
+        self.assertEqual(
+            spec_document(second)["steps"][2]["load"],
+            {"mode": "parameters", "parameters": params},
+        )
+
+    def test_version_2_names_version_3(self) -> None:
+        with self.assertRaisesRegex(SpecError, '"version": 3'):
+            parse_spec({"version": 2, "steps": [{"job": "a", "load": {"mode": "auto"}}]})
+
+    def test_named_modes_take_only_a_mode(self) -> None:
+        for mode in (DEFAULT, QUICK, BASELINE):
+            with self.subTest(mode=mode):
+                with self.assertRaises(SpecError):
+                    parse_spec(
+                        {
+                            "version": 3,
+                            "steps": [{"job": "a", "load": {"mode": mode, "value": "x"}}],
+                        }
+                    )
+
+    def test_parameters_need_an_executor_and_plain_values(self) -> None:
+        bad = [
+            {"vus": 5},
+            {"executor": "constant-vus", "vus": True},
+            {"executor": "constant-vus", "vus": [1]},
+            {"executor": 3},
+            {},
+        ]
+        for parameters in bad:
+            with self.subTest(parameters=parameters):
+                load = {"mode": "parameters", "parameters": parameters}
+                with self.assertRaises(SpecError):
+                    parse_spec({"version": 3, "steps": [{"job": "a", "load": load}]})
+        with self.assertRaises(SpecError):
+            parse_spec({"version": 3, "steps": [{"job": "a", "load": {"mode": "parameters"}}]})
+
+    def test_a_version_3_spec_names_each_step_job(self) -> None:
         self.assertEqual(
             spec_document([StepRequest("http-cart")]),
-            {"version": 2, "steps": [{"job": "http-cart", "load": {"mode": "auto"}}]},
+            {"version": 3, "steps": [{"job": "http-cart", "load": {"mode": "auto"}}]},
         )
 
     def test_malformed_documents_are_rejected(self) -> None:
         good = {"job": "http-cart", "load": {"mode": AUTO}}
 
         def one(load) -> dict:
-            return {"version": 2, "steps": [{"job": "x", "load": load}]}
+            return {"version": 3, "steps": [{"job": "x", "load": load}]}
 
         cases = [
             ("a spec must be a JSON object", []),
-            ("unknown spec keys: extra", {"version": 2, "steps": [good], "extra": 1}),
-            ("spec version must be 2", {"version": 3, "steps": [good]}),
-            ("a spec needs 1 to 4 steps", {"version": 2, "steps": []}),
-            ("a spec needs 1 to 4 steps", {"version": 2, "steps": [good] * 5}),
-            ("exactly job and load", {"version": 2, "steps": [{"job": "x"}]}),
+            ("unknown spec keys: extra", {"version": 3, "steps": [good], "extra": 1}),
+            ("spec version must be 3", {"version": 4, "steps": [good]}),
+            ("a spec needs 1 to 4 steps", {"version": 3, "steps": []}),
+            ("a spec needs 1 to 4 steps", {"version": 3, "steps": [good] * 5}),
+            ("exactly job and load", {"version": 3, "steps": [{"job": "x"}]}),
             (
                 "job must be a non-empty string",
-                {"version": 2, "steps": [{"job": "", "load": {"mode": AUTO}}]},
+                {"version": 3, "steps": [{"job": "", "load": {"mode": AUTO}}]},
             ),
-            ("load mode must be one of auto, preset, custom", one({"mode": "fast"})),
+            (
+                "load mode must be one of auto, default, quick, baseline, preset, custom, parameters",
+                one({"mode": "fast"}),
+            ),
             ("a preset load takes exactly mode, value", one({"mode": PRESET})),
             ("an auto load takes exactly mode", one({"mode": AUTO, "path": "a.json"})),
             ("a custom load needs a non-empty string", one({"mode": CUSTOM, "path": 3})),

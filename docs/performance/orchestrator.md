@@ -63,21 +63,38 @@ All nine select `infra/docker/compose.performance.yaml` and forward
 the hot-status load workflow adds `USERS` (`http-purchase-registered`) and
 `DEMO_PASSWORD` (`http-auth-login`), all on service `k6`.
 
-### Load shape (`k6 run --config`)
+### Load
 
-No load shape travels as an environment variable. Each job names a
-native k6 options JSON in `spec.k6.config` —
-`tests/performance/k6/options/5-iterations.json` (1 VU, 5 shared iterations,
-5m `maxDuration`), or `5-iterations-browser.json` for `browser-purchase` and
-`browser-cart`, whose scenario must also set `options.browser.type:
-chromium`. Punch bind-mounts the selected file read-only at
-`/punch/k6-config.json` and appends `--config /punch/k6-config.json` to
-`k6 run`. `./dev perf:<id> --config <preset|path>` replaces the default for one
-run: a bare name resolves to `tests/performance/k6/options/<name>.json`,
-anything else is a JSON path. The scenarios export only `thresholds` and
-`tags` — in k6, script `options` outrank `--config`, so an exported
-`scenarios`/`vus`/`iterations`/`duration` would silently win. A
-contract test (`scripts/pg/tests/test_k6_jobs.py`) enforces both sides.
+Every run applies one load: an executor and its parameters. A job declares
+no load of its own except an optional `spec.k6.baseline`. The shared
+`loadOptions` function (Punch's `src/tests/support/load.ts`, re-exported by
+`tests/performance/k6/support/load.ts`) builds the k6 scenario, so each
+scenario exports only `thresholds`, `tags`, and `options = loadOptions()`.
+Punch owns the load definitions, the `PUNCH_LOAD*` variables, and the flag
+rules: see the [README load section](../../vendor/punch/README.md#load) and
+[ADR 0008](../../vendor/punch/docs/decisions/0008-load-parameters.md).
+
+| Load       | Definition                                                                             | Flag                                  |
+| ---------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
+| `default`  | `per-vu-iterations`, 1 VU, 1 iteration, `maxDuration` 10m (a run with no flag)         | `--config default`                    |
+| `quick`    | `shared-iterations`, 1 VU, 5 iterations, `maxDuration` 5m                              | `--quick`, `--config quick`           |
+| `baseline` | The JSON in the job's `spec.k6.baseline`                                               | `--baseline`, `--config baseline`     |
+| Preset     | A k6 options JSON in `tests/performance/k6/options/`                                   | `--config <name>`                     |
+| JSON path  | A k6 options JSON: an absolute path, or a path beneath `tests/performance/k6/options/` | `--config custom/mine.json`           |
+| Parameters | `--executor <name>` plus the value flags that executor accepts (Compose only)          | `--executor constant-vus --vus 5 ...` |
+
+`default`, `quick`, and `baseline` are reserved names: no file in `options/`
+may use them. The nine baselines live in
+`tests/performance/k6/options/baseline/<job>.json`, each named by its job's
+`spec.k6.baseline`; the `browser-*` baselines use 2 VUs, within the
+browser VU cap below. The presets `1-iteration`, `5-iterations`, `1-vu-5m`, `5-vu-5m`, and
+their `-browser` variants stay for CI (`--config 1-iteration`) and for
+`perf:workflow` steps.
+
+A preset or JSON load reaches k6 as `--config`; Punch bind-mounts the file at
+`/punch/k6-config.json`. A script's own `scenarios`, `vus`, `iterations`,
+`duration`, or `stages` would win over that file in k6, so a contract test
+(`scripts/pg/tests/test_k6_jobs.py`) keeps scenarios free of them.
 
 `http-purchase`, `http-cart`, `http-orders`, and `http-orders-status` select service
 `k6` (bare `grafana/k6` image, the BFF as target). `browser-purchase`
@@ -172,13 +189,12 @@ the hot/cold temperature.
 
 A job may declare `spec.sizing` (`iterationSeconds`, `maxSeconds`,
 `margin`). Punch sizes a producer for a target in its `produces[].targets`:
-rows needed come from the target's k6 config (`iterations` for
-`shared-iterations`, or `vus` × `duration` / `iterationSeconds` for a
-`constant-vus` soak), and the producer runs a generated copy of its own
-config with `⌈rows × (1 + margin)⌉` shared iterations and enough VUs to fit
+rows needed come from the target's load (any single-scenario load: parameters, a
+named load, or a JSON), and the producer runs `shared-iterations` load
+parameters with `⌈rows × (1 + margin)⌉` iterations and enough VUs to fit
 `maxSeconds`, still in one Compose run. Entry points: the menu's
 `Size for a target job` mode and `punch run --size-for <target>
-[--config <target config>]`.
+[load flags]`, which read the target's load the way a run does.
 Contract: `vendor/punch/docs/specs/spec-target-data-sizing.md`.
 
 ## Workflows (`perf:workflow`)
@@ -192,13 +208,18 @@ a workflow on pushes and pull requests to `main`.
 
 ```bash
 ./dev perf:workflow http-cart http-orders:5-vu-5m       # http-cart sized for http-orders
+./dev perf:workflow http-cart http-orders --baseline    # same, with http-orders at its baseline
+./dev perf:workflow http-cart:quick http-orders:quick   # both steps run the quick load
 ./dev perf:workflow --plan browser-cart http-orders     # validate and size, no Docker
 ./dev perf:workflow --plan --spec tests/performance/k6/reports/dispatch/spec.json   # a spec from perf:dispatch
 ```
 
-A step is `<job>[:<shape>]`. The shape is a preset stem from
-`tests/performance/k6/options/` or `auto`, the default. The whole workflow is
-planned before Docker starts (`scripts/pg/perf_workflow.py`):
+A step is `<job>[:<load>]`. The load is `auto` (the default), a named load
+(`default`, `quick`, `baseline`), or a preset stem from
+`tests/performance/k6/options/`. The load flags (`--quick`, `--baseline`,
+`--config`, `--executor` with its value flags) set the last step's load and
+take the place of its `:<load>`. The whole workflow is planned before Docker
+starts (`scripts/pg/perf_workflow.py`):
 
 - Steps fill from step 1; `none` marks an empty step and may only trail. A
   gap fails the plan.
@@ -209,41 +230,40 @@ planned before Docker starts (`scripts/pg/perf_workflow.py`):
   built-in data (`--data <dataset>=default`).
 - `auto` sizes a writer for the first later step that reads its data and is
   one of its `targets`, resolving from the last step back; any other `auto`
-  step runs its `spec.k6.config`. When Punch cannot size a pair, the plan
-  warns and keeps the job's config.
-- A browser step runs the preset's `-browser` variant; a shape without one
-  (`1-vu-5m`, `5-vu-5m`) fails the plan.
+  step runs `default`. When Punch cannot size a pair, the plan warns and the
+  step runs `default`.
+- A browser step runs a preset's `-browser` variant; a preset without one
+  (`1-vu-5m`, `5-vu-5m`) fails the plan. Named loads and parameters need no
+  variant.
 - A sized browser step needs at most 4 VUs, or the plan fails and names the
   step whose load to lower: the first step down its chain of readers that is
   not `auto`, or the last of them when all are.
   The cap is a starting value for a 4-vCPU runner that also runs the app; it
   is not measured.
-- Every other browser step's resolved config (preset, custom, or the
-  job's own) must also peak at 4 VUs or fewer. The planner sums the
+- Every other browser step's resolved load (named, preset, custom, or
+  parameters) must also peak at 4 VUs or fewer. The planner sums the
   scenarios' peak VUs as if they ran at once, and rejects a config whose peak
   it cannot calculate.
 - `--spec <path>` reads the steps from a versioned spec file instead of the
-  arguments; a relative path is read from the repository root. A spec step's
-  load is `auto`, a preset, or a custom k6 options JSON beneath
-  `tests/performance/k6/options/`. `scripts/pg/perf_spec.py` defines the
-  format and the path rules.
+  arguments; a relative path is read from the repository root. The spec is
+  version 3 (versions 1 and 2 are rejected): a step's load is `auto`,
+  `default`, `quick`, `baseline`, a preset, a custom k6 options JSON beneath
+  `tests/performance/k6/options/`, or load parameters.
+  `scripts/pg/perf_spec.py` defines the format and the path rules.
 
 Because every dataset a step reads was written earlier in the same workflow or
 comes from the built-in default, a workflow never reads a file left by an
 earlier run. Steps run non-interactively: no Docker prompt and no offer to
-delete consumed data. The workflow stops at the first failed step. A writer that
-wrote fewer rows than its reader reads prints a warning, and the reader
-repeats rows.
+delete consumed data. The workflow stops at the first failed step. A writer whose
+load writes fewer rows than its first reader reads gets a plan warning (an
+unsized writer only), and the reader repeats rows.
 
 `tests/performance/k6/reports/workflow/` holds the workflow's evidence record,
 `workflow.json` (each step's plan, status, exit code, rows written, sizing, k6
 summary metrics, each threshold's expression and result, and the metrics k6
-emitted), `summary.md` (rendered from `workflow.json`), each sized step's
-generated k6 config, and `step-<n>-<job>/` with the log, JSON summary,
+emitted), `summary.md` (rendered from `workflow.json`), and `step-<n>-<job>/` with the log, JSON summary,
 and HTML report each step wrote during this run. The summary shows a metric
-k6 did not emit as "not emitted", not as zero. The summary and the plan's
-messages name a preset by its GitHub form label and its file, such as
-`5 users for 5 minutes (5-vu-5m)`.
+k6 did not emit as "not emitted", not as zero. The plan's messages name a preset by its file stem, such as `5-vu-5m`.
 
 ## GitHub Actions (`perf-job` and `perf-workflow`)
 
@@ -252,63 +272,41 @@ stack on one GitHub-hosted runner. Both call `_perf-execute.yml`, which
 validates the form values, plans before Docker, runs that exact plan, and
 uploads one artifact.
 
-| GitHub workflow file | Title in the Actions tab       | Inputs                          | Runs                                                                        |
-| -------------------- | ------------------------------ | ------------------------------- | --------------------------------------------------------------------------- |
-| `perf-job.yml`       | `Punch performance — job`      | Job, workload                   | One job that requires no dataset                                            |
-| `perf-workflow.yml`  | `Punch performance — workflow` | Workflow, workload, data sizing | One workflow: a producer and the consumers that read its data, 2 to 4 steps |
+| GitHub workflow file | Title in the Actions tab       | Inputs         | Runs                                                                        |
+| -------------------- | ------------------------------ | -------------- | --------------------------------------------------------------------------- |
+| `perf-job.yml`       | `Punch performance — job`      | Job, load      | One job that requires no dataset                                            |
+| `perf-workflow.yml`  | `Punch performance — workflow` | Workflow, load | One workflow: a producer and the consumers that read its data, 2 to 4 steps |
 
 The job and workflow lists come from the catalog. A workflow is an acyclic
 path of two to four jobs that starts at a job requiring no dataset,
 where each link is a dataset the producer writes for that consumer (named in
-its `targets`) and the consumer requires or reads optionally, and that
-`perf:workflow` plans with every step on `auto`. `./dev perf:forms --write`
-rewrites the generated option blocks; `--check` fails when they differ from
-the catalog and the custom configs, and the Python tests run the same check.
+its `targets`) and the consumer requires or reads optionally. `./dev
+perf:forms --write` rewrites the generated option blocks; `--check` fails when
+they differ from the catalog, and the Python tests run the same check.
 
-A workload is how much traffic a step applies and in which pattern, the term
-the k6 testing guides use for it. The workload is the last step's load. With
-data sizing on (the default), every earlier step runs `auto`, so the planner
-sizes it for the step that reads its data, resolving from the last step back.
-With data sizing off, every step runs the workload, and a consumer that reads
-more rows than its producer wrote reuses rows (the plan warns `rows repeat`).
-`perf-job` applies its workload to its only step and has no data sizing input.
-The forms have no per-step load; `./dev perf:workflow` and a version 2 spec
-file (`--spec`) keep per-step control.
+Both forms take one `load` input, `quick` (the default) or `baseline`, the
+names the command line uses:
 
-| Workload                                        | Load                                                                         |
-| ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `1 journey`, `5 journeys`                       | Presets `1-iteration`, `5-iterations`; browser steps run the `-browser` ones |
-| `1 user for 5 minutes`, `5 users for 5 minutes` | Presets `1-vu-5m`, `5-vu-5m`; refused for browser steps                      |
-| `Custom: <path>`                                | The committed k6 options JSON at `<path>`                                    |
+| Load       | `perf-job`                      | `perf-workflow`                                                                                                                           |
+| ---------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `quick`    | The job runs 5 iterations       | Every step runs 5 iterations, with no data sizing                                                                                         |
+| `baseline` | The job runs its own `baseline` | Every earlier step is `auto`, sized for the step that reads its data (resolving from the last step back); the last step runs its baseline |
 
-`perf:forms` lists the four presets, then one `Custom: <path>` workload for
-each `.json` file beneath `tests/performance/k6/options/custom/`, at any
-depth, sorted by `<path>`, which is relative to
-`tests/performance/k6/options/` (for example
-`Custom: custom/status-regression.json`). `perf:forms` lists the files in the
-checkout, committed or not, so keep scratch configs outside
-`tests/performance/k6/options/custom/`; a GitHub run sees only committed
-files. `perf-job` defaults to `1 journey`
-and `perf-workflow` to `5 journeys`. Every workload is offered for every choice,
-so the planner rejects, before Docker, a 5-minute workload on a browser
-step, a custom config without browser options on a browser step, and
-a workload that would size a browser producer above 4 VUs. A custom
-workload's path passes the same rules as a spec path: absolute paths, `..`,
-non-JSON files, missing files, and paths that resolve outside
-`tests/performance/k6/options/` are rejected. A browser step's custom config
-must declare `scenarios` and set `options.browser.type` on each one, as
-`tests/performance/k6/options/1-iteration-browser.json` does.
+The forms have no per-step load, no
+preset, and no custom or parameters load; `./dev perf:workflow` and a
+version 3 spec file (`--spec`) keep that control. The planner still rejects,
+before Docker, a step whose load would size a browser producer above 4 VUs.
 
-`./dev perf:dispatch` is the boundary. It reads the four form values
-(`kind`, `selection`, `workload`, `sizing`) from environment variables,
-derives the job, workflow, and workload lists from the checked-out commit
-again (so an API dispatch cannot run a workflow or workload the form does not
-offer), rejects a `sizing` other than `true` or `false`, gives the last step
-the workload's load, makes every earlier step `auto` with sizing on or gives
-it the same load with sizing off, and writes
+`./dev perf:dispatch` is the boundary. It reads the three form values
+(`kind`, `selection`, `load`) from environment variables,
+derives the job and workflow lists from the checked-out commit
+again (so an API dispatch cannot run a workflow the form does not
+offer), rejects a `load` other than `quick` or `baseline`, gives a job that
+load, gives every workflow step `quick` or, for `baseline`, makes every
+earlier step `auto`, and writes
 `tests/performance/k6/reports/dispatch/`:
 
-- `request.json`: the four form values as received;
+- `request.json`: the three form values as received;
 - `spec.json`: the normalized spec, written once and read-only, which both
   `perf:workflow --spec --plan` and `perf:workflow --spec` read;
 - `dispatch.json`: event ref and commit SHA, actor, run id and attempt,
@@ -358,11 +356,9 @@ skips the build and continues to job selection. The interactive menu (`punch men
 exactly one job per invocation and exits — no "run another?" loop.
 Its terminal picker supports arrow keys, `j`/`k`, and `/` search; Escape or
 `q` cancels before running a job. After the `BASE_URL` target, it also
-offers one of `tests/performance/k6/options/*.json` — the same
-presets [`options/`](../../tests/performance/k6/options) `./dev perf:<id>
---config <name>` accepts — as the run's `k6 run --config`; the first entry
-keeps the job's own `spec.k6.config`. The step is skipped only when no
-preset exists. The menu itself is Punch's; see
+offers a load: `Default`, `Quick check`, `Baseline` (when the job declares
+one), the presets in [`options/`](../../tests/performance/k6/options), and a
+step-by-step builder. The menu itself is Punch's; see
 [`vendor/punch/README.md`](../../vendor/punch/README.md).
 
 ## Extending a scenario

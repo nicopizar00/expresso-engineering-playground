@@ -1,0 +1,15 @@
+{
+  "scenarios": {
+    "default": {
+      "executor": "shared-iterations",
+      "vus": 2,
+      "iterations": 10,
+      "maxDuration": "5m",
+      "options": {
+        "browser": {
+          "type": "chromium"
+        }
+      }
+    }
+  }
+}

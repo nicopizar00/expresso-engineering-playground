@@ -3,28 +3,28 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from pg import cli  # noqa: E402
+from pg import (
+    cli,  # noqa: E402
+    perf_forms,  # noqa: E402
+)
 from pg.paths import PERF_JOBS_DIR  # noqa: E402
+from pg.perf_dispatch import normalize  # noqa: E402
 from pg.perf_forms import (  # noqa: E402
-    CUSTOM_PREFIX,
     FormsError,
-    custom_workloads,
     option_blocks,
-    parse_workload,
     paths,
     render,
     standalone,
     workflow_label,
     workflows,
-    workloads,
 )
-from pg.perf_spec import CUSTOM, PRESET, PRESET_LABELS  # noqa: E402
-from pg.perf_workflow import parse_steps, plan_workflow, shapes  # noqa: E402
+from pg.perf_spec import BASELINE, QUICK  # noqa: E402
+from pg.perf_workflow import parse_steps, plan_workflow  # noqa: E402
 from punch.catalog import load_catalog  # noqa: E402
 
 CATALOG = load_catalog(PERF_JOBS_DIR)
@@ -47,7 +47,6 @@ WORKFLOWS = [
     ("http-purchase-registered", "http-auth-login"),
     ("http-purchase-registered", "http-auth-login", "http-me-hot-status"),
 ]
-PRESET_WORKLOADS = ["1 journey", "5 journeys", "1 user for 5 minutes", "5 users for 5 minutes"]
 
 
 def fake_catalog(spec: dict) -> SimpleNamespace:
@@ -105,80 +104,55 @@ class DerivationTests(unittest.TestCase):
         self.assertEqual(workflow_label(("http-cart", "http-orders")), "http-cart -> http-orders")
 
 
-class WorkloadTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.temporary_directory = TemporaryDirectory()
-        self.options = Path(self.temporary_directory.name)
+class DispatchLoadTests(unittest.TestCase):
+    def plan_recording(self, failing: str | None = None):
+        planned = []
 
-    def tearDown(self) -> None:
-        self.temporary_directory.cleanup()
+        def plan(steps, catalog, options_dir):
+            planned.append(list(steps))
+            failed = any(step.mode == failing for step in steps)
+            return SimpleNamespace(errors=["not enough rows"] if failed else [])
 
-    def write(self, relative: str) -> None:
-        path = self.options / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("{}", encoding="utf-8")
+        return planned, plan
 
-    def test_the_committed_options_offer_four_presets_then_the_custom_config(self) -> None:
-        self.assertEqual(workloads(), [*PRESET_WORKLOADS, "Custom: custom/status-regression.json"])
+    def test_each_path_plans_under_both_dispatch_loads_as_normalize_builds_them(self) -> None:
+        planned, plan = self.plan_recording()
+        with patch("pg.perf_forms.plan_workflow", side_effect=plan):
+            kept, _ = workflows(CATALOG)
+        self.assertEqual(kept, WORKFLOWS)
+        expected = []
+        for workflow in WORKFLOWS:
+            for load in (QUICK, BASELINE):
+                request = {"kind": "workflow", "selection": workflow_label(workflow), "load": load}
+                steps, errors = normalize(request, CATALOG)
+                self.assertEqual(errors, [])
+                expected.append(steps)
+        self.assertEqual(planned, expected)
 
-    def test_preset_labels_cover_every_preset_and_never_look_custom(self) -> None:
-        labels = [label for label, _ in PRESET_LABELS]
-        self.assertEqual(labels, PRESET_WORKLOADS)
-        self.assertEqual(sorted(stem for _, stem in PRESET_LABELS), sorted(shapes()[1:]))
-        self.assertEqual([label for label in labels if label.startswith(CUSTOM_PREFIX)], [])
+    def test_a_path_that_fails_under_either_load_is_dropped(self) -> None:
+        for failing in (QUICK, BASELINE):
+            with self.subTest(load=failing):
+                _, plan = self.plan_recording(failing)
+                with patch("pg.perf_forms.plan_workflow", side_effect=plan):
+                    kept, dropped = workflows(CATALOG)
+                self.assertEqual(kept, [])
+                self.assertEqual(len(dropped), len(WORKFLOWS))
+                self.assertEqual(
+                    dropped[0], f"{workflow_label(WORKFLOWS[0])} ({failing}): not enough rows"
+                )
 
-    def test_custom_workloads_are_every_json_file_beneath_custom_sorted_by_path(self) -> None:
-        for relative in (
-            "custom/zeta.json",
-            "custom/nested/alpha.json",
-            "custom/beta.json",
-            "custom/notes.txt",
-            "1-iteration.json",
+
+class NoWorkloadTests(unittest.TestCase):
+    def test_the_forms_no_longer_derive_workloads(self) -> None:
+        for name in (
+            "workloads",
+            "custom_workloads",
+            "parse_workload",
+            "CUSTOM_PREFIX",
+            "CUSTOM_DIR",
         ):
-            self.write(relative)
-        (self.options / "custom" / "folder.json").mkdir()
-        self.assertEqual(
-            custom_workloads(self.options),
-            [
-                "Custom: custom/beta.json",
-                "Custom: custom/nested/alpha.json",
-                "Custom: custom/zeta.json",
-            ],
-        )
-        self.assertEqual(
-            workloads(self.options), [*PRESET_WORKLOADS, *custom_workloads(self.options)]
-        )
-
-    def test_without_a_custom_directory_only_the_presets_are_offered(self) -> None:
-        self.write("1-iteration.json")
-        self.assertEqual(custom_workloads(self.options), [])
-        self.assertEqual(workloads(self.options), PRESET_WORKLOADS)
-
-    def test_a_workload_label_maps_to_a_preset_or_a_custom_path(self) -> None:
-        self.write("custom/x.json")
-        self.assertEqual(parse_workload("1 journey", self.options), (PRESET, "1-iteration"))
-        self.assertEqual(parse_workload("5 users for 5 minutes", self.options), (PRESET, "5-vu-5m"))
-        self.assertEqual(
-            parse_workload("Custom: custom/x.json", self.options), (CUSTOM, "custom/x.json")
-        )
-
-    def test_anything_the_workload_list_does_not_offer_maps_to_nothing(self) -> None:
-        self.write("custom/x.json")
-        self.write("1-iteration.json")
-        for label in (
-            "Custom: 1-iteration.json",
-            "Custom: custom/missing.json",
-            "Custom: custom/../custom/x.json",
-            "Custom:custom/x.json",
-            "custom/x.json",
-            "1-iteration",
-            "1 Journey",
-            "Auto (data-size producer; default otherwise)",
-            "Custom config",
-            "",
-        ):
-            with self.subTest(label=label):
-                self.assertIsNone(parse_workload(label, self.options))
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(perf_forms, name))
 
 
 class RenderTests(unittest.TestCase):
@@ -191,33 +165,33 @@ class RenderTests(unittest.TestCase):
         "          # BEGIN perf:forms jobs\n"
         "          - stale\n"
         "          # END perf:forms jobs\n"
-        "      workload:\n"
+        "      workflow:\n"
         "        options:\n"
-        "          # BEGIN perf:forms workloads\n"
-        "          # END perf:forms workloads\n"
+        "          # BEGIN perf:forms workflows\n"
+        "          # END perf:forms workflows\n"
     )
 
     def test_only_the_marked_blocks_change(self) -> None:
-        blocks = {"jobs": ["a", "b c"], "workloads": ["1 journey"]}
+        blocks = {"jobs": ["a", "b c"], "workflows": ["a -> b"]}
         rendered = render(self.TEXT, blocks)
         self.assertEqual(
             rendered,
             self.TEXT.replace(
                 "          - stale\n", '          - "a"\n          - "b c"\n'
             ).replace(
-                "          # BEGIN perf:forms workloads\n",
-                '          # BEGIN perf:forms workloads\n          - "1 journey"\n',
+                "          # BEGIN perf:forms workflows\n",
+                '          # BEGIN perf:forms workflows\n          - "a -> b"\n',
             ),
         )
         self.assertEqual(render(rendered, blocks), rendered)
 
     def test_an_unknown_block_or_a_file_without_blocks_is_an_error(self) -> None:
-        with self.assertRaisesRegex(FormsError, "unknown generated block 'workloads'"):
+        with self.assertRaisesRegex(FormsError, "unknown generated block 'workflows'"):
             render(self.TEXT, {"jobs": []})
         with self.assertRaisesRegex(FormsError, "no '# BEGIN perf:forms <id>' block"):
             render("on: push\n", {"jobs": []})
 
-    def test_option_blocks_name_the_three_lists(self) -> None:
+    def test_option_blocks_name_the_two_lists(self) -> None:
         blocks, dropped = option_blocks(CATALOG)
         self.assertEqual(dropped, [])
         self.assertEqual(
@@ -225,7 +199,6 @@ class RenderTests(unittest.TestCase):
             {
                 "jobs": STANDALONE,
                 "workflows": [workflow_label(r) for r in WORKFLOWS],
-                "workloads": workloads(),
             },
         )
 

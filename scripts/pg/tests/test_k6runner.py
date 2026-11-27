@@ -13,8 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from pg import cli, perf  # noqa: E402
 from pg.k6runner import execute_k6, run_k6  # noqa: E402
-from pg.paths import REPO_ROOT  # noqa: E402
+from pg.paths import PERF_OPTIONS_DIR, REPO_ROOT  # noqa: E402
 from punch.execution import ExecutionResult  # noqa: E402
+from punch.load import DEFAULT_LOAD, QUICK_LOAD  # noqa: E402
 
 FAKE_DOCKER = """#!/usr/bin/env python3
 import os
@@ -66,26 +67,69 @@ class RunK6Tests(unittest.TestCase):
         self.assertIn("/scripts/scenarios/http-purchase/http-purchase.js", args)
         self.assertNotIn("IGNORED_SECRET=no", args)
 
-    def test_run_k6_passes_the_job_config_by_default(self) -> None:
+    def test_run_k6_passes_the_default_load_to_compose(self) -> None:
         self.assertEqual(run_k6("http-purchase"), 0)
         args = self.fake_docker_args()
-        preset = REPO_ROOT / "tests/performance/k6/options/5-iterations.json"
-        self.assertIn(f"{preset}:/punch/k6-config.json:ro", args)
-        self.assertEqual(args[-2:], ["--config", "/punch/k6-config.json"])
-
-    def test_run_k6_config_accepts_a_preset_name_or_a_path(self) -> None:
-        preset = REPO_ROOT / "tests/performance/k6/options/1-iteration.json"
-        custom = self.root / "custom.json"
-        custom.write_text('{"iterations": 2}', encoding="utf-8")
-        for value, path in (("1-iteration", preset), (str(custom), custom.resolve())):
-            with self.subTest(value=value):
-                self.assertEqual(run_k6("http-purchase", ["--config", value]), 0)
-                self.assertIn(f"{path}:/punch/k6-config.json:ro", self.fake_docker_args())
+        self.assertNotIn("--config", args)
+        self.assertNotIn("PUNCH_LOAD", " ".join(args))
 
     def test_run_k6_rejects_an_unknown_config_before_docker(self) -> None:
         with patch("sys.stdout", StringIO()):
             self.assertEqual(run_k6("http-purchase", ["--config", "no-such-preset"]), 1)
         self.assertFalse(self.fake_args_path.exists())
+
+    def _load_for(self, job: str, args: list[str]):
+        with (
+            patch("pg.k6runner.execute_job") as execute_mock,
+            patch("pg.k6runner.confirm_docker_run", return_value=True),
+        ):
+            execute_mock.return_value = ExecutionResult(job, (), 0, True, None)
+            self.assertEqual(run_k6(job, args), 0)
+        return execute_mock.call_args.kwargs["load"]
+
+    def test_no_load_flag_runs_the_default_load(self) -> None:
+        self.assertEqual(self._load_for("http-cart", []), DEFAULT_LOAD)
+
+    def test_quick_runs_the_quick_load(self) -> None:
+        self.assertEqual(self._load_for("http-cart", ["--quick"]), QUICK_LOAD)
+
+    def test_baseline_runs_the_jobs_baseline(self) -> None:
+        load = self._load_for("http-cart", ["--baseline"])
+        self.assertEqual(load.config, PERF_OPTIONS_DIR / "baseline/http-cart.json")
+
+    def test_config_custom_path_resolves_from_scripts(self) -> None:
+        scripts_dir = Path(__file__).resolve().parent.parent.parent
+        previous = Path.cwd()
+        os.chdir(scripts_dir)
+        try:
+            load = self._load_for(
+                "http-orders-status", ["--config", "custom/status-regression.json"]
+            )
+        finally:
+            os.chdir(previous)
+        self.assertEqual(load.config, PERF_OPTIONS_DIR / "custom/status-regression.json")
+
+    def test_executor_flags_reach_execute_job_as_parameters(self) -> None:
+        load = self._load_for(
+            "http-cart", ["--executor", "constant-vus", "--vus", "3", "--duration", "30s"]
+        )
+        self.assertEqual(load.name, "parameters")
+        self.assertEqual(load.parameters.executor, "constant-vus")
+
+    def test_stray_flag_fails_before_docker(self) -> None:
+        with (
+            patch("pg.k6runner.execute_job") as execute_mock,
+            patch("sys.stdout", StringIO()) as out,
+        ):
+            code, result = execute_k6("http-cart", ["--vus", "2", "--rate", "5"])
+        self.assertEqual((code, result), (1, None))
+        execute_mock.assert_not_called()
+        self.assertIn("--rate", out.getvalue())
+
+    def test_quick_with_baseline_is_a_usage_error(self) -> None:
+        with patch("sys.stderr", StringIO()), self.assertRaises(SystemExit) as raised:
+            execute_k6("http-cart", ["--quick", "--baseline"])
+        self.assertEqual(raised.exception.code, 2)
 
     def test_unknown_job_name_fails_before_docker(self) -> None:
         self.assertEqual(run_k6("missing"), 1)
@@ -138,6 +182,40 @@ class RunK6Tests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertFalse(self.fake_args_path.exists())
         self.assertIn("browser-cart, http-cart (--produce carts)", out.getvalue() + err.getvalue())
+
+    def _shortfall_output(self, rows: int) -> tuple[str, str]:
+        """Run http-orders --quick (5 rows) over a carts file of `rows` rows; return the
+        output printed before the Docker confirmation and the whole output."""
+        seen: list[str] = []
+        out = StringIO()
+
+        def confirm(*_args, **_kwargs) -> bool:
+            seen.append(out.getvalue())
+            return True
+
+        with (
+            patch("pg.k6runner.execute_job") as execute_mock,
+            patch("pg.k6runner.confirm_docker_run", side_effect=confirm),
+            patch("pg.k6runner.data_row_count", return_value=rows),
+            patch("sys.stdout", out),
+        ):
+            execute_mock.return_value = ExecutionResult("http-orders", (), 0, True, None)
+            self.assertEqual(execute_k6("http-orders", ["--quick"])[0], 0)
+        return seen[0], out.getvalue()
+
+    def test_load_reading_more_rows_than_a_dataset_holds_warns_before_docker(self) -> None:
+        before, _ = self._shortfall_output(3)
+        self.assertIn(
+            '! http-orders reads "carts" (3 rows) but its quick load reads up to 5; rows repeat',
+            before,
+        )
+        self.assertNotIn("[punch] warning", before)
+
+    def test_enough_or_absent_rows_print_no_shortfall_warning(self) -> None:
+        for rows in (5, 0):
+            with self.subTest(rows=rows):
+                _, output = self._shortfall_output(rows)
+                self.assertNotIn("rows repeat", output)
 
     def test_malformed_job_fails_before_docker(self) -> None:
         (self.root / "malformed.yaml").write_text("not: a-job\n", encoding="utf-8")

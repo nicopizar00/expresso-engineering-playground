@@ -10,7 +10,7 @@ spec:
     service: k6
   k6:
     script: /scripts/scenarios/http-orders-status/http-orders-status.js
-    config: tests/performance/k6/options/5-iterations.json
+    baseline: tests/performance/k6/options/baseline/http-orders-status.json
   environment:
     forward: [BASE_URL, EXPECT_TEMPERATURE, ORDER_COOL_DOWN_SECONDS]
   outputs:

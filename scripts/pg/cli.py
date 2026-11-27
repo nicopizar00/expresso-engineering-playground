@@ -212,17 +212,19 @@ def _usage() -> None:
         "Data-producing jobs write their dataset only with --produce <dataset> (e.g. perf:http-cart --produce carts)."
     )
     print(
-        "perf:* take their k6 load shape from --config <preset|path> (e.g. perf:http-purchase --config 5-vu-5m)."
+        "perf:* take their load from the shared load flags: --quick, --baseline, --config <load|preset|path>, "
+        "or --executor <name> plus its values (e.g. perf:http-purchase --config 5-vu-5m)."
     )
     print("perf:* --runtime k8s runs the job on Argo Workflows (after ./dev k8s:perf:up).")
     print(
-        "perf:workflow <job>[:<shape>] ... runs jobs in order; each step's data feeds the next (e.g. perf:workflow http-cart http-orders:5-vu-5m)."
+        "perf:workflow <job>[:<load>] ... runs jobs in order; each step's data feeds the next (e.g. perf:workflow http-cart http-orders:baseline). "
+        "A load is auto (sized for the step that reads its data), default, quick, baseline, or a preset stem such as 5-vu-5m."
     )
     print(
         "perf:workflow --spec <spec.json> runs a spec written by perf:dispatch (the GitHub perf forms' boundary)."
     )
     print(
-        "perf:forms --write|--check derives the perf-job/perf-workflow GitHub form options from the catalog and custom configs."
+        "perf:forms --write|--check derives the perf-job/perf-workflow GitHub form options from the job catalog."
     )
     print()
     print(f"Usage: {bold('./dev <command> [args]')}")

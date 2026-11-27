@@ -2,8 +2,9 @@
 
 Dataset produce/require behavior lives in each job's spec.data and is
 handled by Punch; these commands only pick the job and target port.
-`--produce <dataset>`, `--data <dataset>=<path>`, and `--config <preset|path>`
-(the k6 options JSON for `k6 run --config`) pass straight through.
+`--produce <dataset>`, `--data <dataset>=<path>`, `--config <load|preset|path>`,
+and Punch's load flags (`--quick`, `--baseline`, `--executor`, `--vus`, ...)
+pass straight through.
 `--runtime k8s` runs the same job on Argo Workflows instead (pg.k8s_perf).
 """
 

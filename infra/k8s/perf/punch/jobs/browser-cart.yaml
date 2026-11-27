@@ -8,7 +8,7 @@ spec:
   entrypoint: main
   arguments:
     parameters:
-      - { name: config, value: 5-iterations-browser }
+      - { name: config, value: "" }
       - { name: produce, value: "" }
       - { name: base-url, value: "http://web.mini-commerce.svc.cluster.local:3000" }
       - { name: extra-env, value: "" }

@@ -19,11 +19,10 @@
 //   http.cookieJar().set(...) before its checkout call.
 //
 // Load shape:
-//   From the k6 config Punch passes as `k6 run --config`. The job
-//   default is options/5-iterations.json — a fixed op count, environment
-//   independent, unlike a constant-vus soak (options/*-vu-5m.json) whose
-//   throughput (and therefore op count) varies with how fast the target
-//   environment is.
+//   From loadOptions() (see below). With no load input k6 runs its default
+//   single iteration; `--baseline` runs the job's baseline. A fixed op count
+//   is environment independent, unlike a constant-vus soak whose throughput
+//   (and therefore op count) varies with how fast the target environment is.
 //
 // Coverage:
 //   GET  /products    — browse/search the grid
@@ -35,16 +34,19 @@ import http from "k6/http";
 import { check, group, sleep } from "k6";
 import { url } from "../../config/env";
 import { purchaseFlowThresholds } from "../../config/thresholds";
+import { loadOptions } from "../../support/load";
 import { buildSummaryOutputs } from "../../support/report";
 
 // @types/k6 doesn't declare k6's global `console` (see k6/console docs);
 // this is the first TS scenario to need it for the [DATA] harvest protocol.
 declare const console: { log: (message: string) => void };
 
-// Load shape (executor, VUs, iterations or duration) comes from the k6
-// config Punch passes as `k6 run --config`: the job's spec.k6.config
-// or an options/*.json preset. Exporting scenarios here would override it.
+// Load shape (executor, VUs, iterations or duration) comes from
+// loadOptions(): PUNCH_LOAD_* variables, or `k6 run --config` JSON (the
+// job's baseline or a preset) when PUNCH_LOAD=config. Spread it first so
+// thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
+  ...loadOptions(),
   thresholds: purchaseFlowThresholds,
   tags: { suite: "mini-commerce-http-cart" },
 };

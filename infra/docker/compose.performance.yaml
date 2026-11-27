@@ -16,10 +16,13 @@
 # Direct invocation (handy when iterating on a scenario):
 #   docker compose -f infra/docker/compose.performance.yaml run --rm k6 \
 #     run /scripts/scenarios/http-purchase/http-purchase.js
-# The scenarios export no load shape, so this runs k6's default single
-# iteration. Punch mounts a k6 options JSON (spec.k6.config or --config)
-# instead; to do the same by hand:
+# The scenarios take their load from loadOptions(), so with no load input
+# this runs k6's default single iteration. Each job declares its own load in
+# spec.k6.baseline. For a JSON load (--baseline or --config) Punch mounts the
+# k6 options JSON and sets PUNCH_LOAD=config, so loadOptions() steps aside
+# and the JSON applies; to do the same by hand:
 #   docker compose -f infra/docker/compose.performance.yaml run --rm \
+#     -e PUNCH_LOAD=config \
 #     -v "$PWD/tests/performance/k6/options/5-iterations.json:/punch/k6-config.json:ro" \
 #     k6 run /scripts/scenarios/http-purchase/http-purchase.js --config /punch/k6-config.json
 #
