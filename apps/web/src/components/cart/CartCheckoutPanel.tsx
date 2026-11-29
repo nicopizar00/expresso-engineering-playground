@@ -9,6 +9,7 @@
  * switches the Orders section to show it.
  */
 
+import { countLabel } from "@/lib/format/count-label";
 import { useEffect, useState } from "react";
 import {
   ShoppingBag,
@@ -163,7 +164,7 @@ export function CartCheckoutPanel({ onOrderPlaced }: CartCheckoutPanelProps) {
             Order Summary
           </h2>
           <span className="ml-auto px-2 py-0.5 text-xs font-medium rounded-full tone-muted">
-            {cart?.itemCount} items
+            {countLabel(cart?.itemCount ?? 0, "item")}
           </span>
         </div>
 

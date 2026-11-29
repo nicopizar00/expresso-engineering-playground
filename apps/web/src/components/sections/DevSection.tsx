@@ -10,6 +10,8 @@
  */
 
 import { useState, useEffect } from "react";
+import useSWR, { useSWRConfig } from "swr";
+import { productToAdd } from "@/lib/api/product-to-add";
 import {
   Activity,
   Play,
@@ -177,15 +179,19 @@ function DemoGuidePanel({
 }) {
   const [isDemoMode, setIsDemoModeState] = useState(false);
   const [scenario, setScenarioState] = useState<MockScenario>("happy");
+  const { mutate: globalMutate } = useSWRConfig();
 
   useEffect(() => {
     setIsDemoModeState(getDemoModeStatus());
     setScenarioState(getMockScenario());
   }, []);
 
+  // The scenario is read on the next fetch, so drop every cached response
+  // and refetch: loading, empty, error, and cart scenarios show at once.
   function handleScenarioChange(newScenario: MockScenario) {
     setMockScenario(newScenario);
     setScenarioState(newScenario);
+    void globalMutate(() => true, undefined, { revalidate: true });
   }
 
   const scenarios: {
@@ -742,8 +748,19 @@ function AddToCartCard({
   products: ReadonlyArray<Product> | null;
 }) {
   const { result, loading, call } = useApiCall();
-  const [productId, setProductId] = useState("prod_espresso_001");
+  // The catalog the page already loaded (SWR key "products"), so the select
+  // has options before anyone clicks GET /products.
+  const { data: catalog } = useSWR(
+    "products",
+    () => expressoApi.getProducts(),
+    {
+      revalidateOnFocus: false,
+    },
+  );
+  const options = products ?? catalog?.items ?? null;
+  const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const selectedProductId = productToAdd(productId, options);
 
   return (
     <Card title="Cart - Add Item">
@@ -755,9 +772,9 @@ function AddToCartCard({
           >
             Product
           </label>
-          {products && products.length > 0 ? (
+          {options && options.length > 0 ? (
             <select
-              value={productId}
+              value={selectedProductId}
               onChange={(e) => setProductId(e.target.value)}
               className="w-full px-2 py-1.5 rounded text-xs border"
               style={{
@@ -766,7 +783,7 @@ function AddToCartCard({
                 color: "var(--foreground)",
               }}
             >
-              {products.map((p) => (
+              {options.map((p) => (
                 <option key={p.productId} value={p.productId}>
                   {p.name}
                 </option>
@@ -776,7 +793,7 @@ function AddToCartCard({
             <input
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
-              placeholder="prod_espresso_001"
+              placeholder="prod_espresso"
               className="w-full px-2 py-1.5 rounded text-xs border"
               style={{
                 backgroundColor: "var(--background)",
@@ -810,7 +827,9 @@ function AddToCartCard({
       </div>
       <ActionButton
         onClick={() =>
-          call(() => expressoApi.addCartItem({ productId, quantity }))
+          call(() =>
+            expressoApi.addCartItem({ productId: selectedProductId, quantity }),
+          )
         }
         loading={loading}
       >
