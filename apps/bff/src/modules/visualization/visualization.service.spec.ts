@@ -143,6 +143,12 @@ describe("VisualizationService", () => {
       expect(ord.lineCount).toBe(1);
     });
 
+    it("scene.recentOrders maps a cold order to vizStatus idle", () => {
+      const cold: Order = { ...ORDERS[0], temperature: "cold" };
+      const { scene } = makeSvc({ orders: [cold] }).list();
+      expect(scene.recentOrders[0].vizStatus).toBe("idle");
+    });
+
     it("scene.recentOrders is capped at the RECENT_ORDER_WINDOW (10) most recent by updatedAt", () => {
       const many: Order[] = Array.from({ length: 14 }, (_, i) => ({
         ...ORDERS[0],

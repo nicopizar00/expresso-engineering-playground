@@ -1,8 +1,10 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 
 /* Base reset. The utility classes below assume it, as Tailwind's base layer
-   does: a border class sets only a width, and controls take the page's font
-   and color instead of the browser's form defaults. */
+   does: a border class sets only a width, form controls take the page's
+   font, and buttons also take its color on a transparent background. Inputs
+   keep the browser's text color, which stays readable on their default
+   white field. */
 *,
 *::before,
 *::after {

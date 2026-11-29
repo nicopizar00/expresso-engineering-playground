@@ -163,8 +163,8 @@ export async function expectCssUtilityContract(page: Page): Promise<void> {
   }
 }
 
-// The utility classes assume Tailwind's base layer: controls inherit the page
-// font and color, buttons are transparent with no border, and a `.border`
+// The utility classes assume Tailwind's base layer: buttons inherit the page
+// font and color on a transparent background with no border, and a `.border`
 // class draws a solid line. Without it, buttons fall back to the browser's
 // grey `buttonface` and outset border, and `.border` draws nothing.
 export async function expectBaseElementReset(page: Page): Promise<void> {
