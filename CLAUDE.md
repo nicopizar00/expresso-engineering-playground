@@ -34,7 +34,7 @@ cp .env.example .env
 ./dev up obs        # + Tempo + Prometheus + Grafana
 ./dev up full       # everything
 ./dev dev           # docker compose watch (BFF + web hot reload)
-./dev smoke         # 23 endpoint checks (typed scene shape + order temperature + SSE frame + login + hot status)
+./dev smoke         # 24 endpoint checks (typed scene shape + order temperature + orders paging + SSE frame + login + hot status)
 ./dev down          # stop
 ./dev k8s:up        # same core + web + viz stack on minikube (k8s:forward / k8s:status / k8s:down)
 ./dev k8s:perf:up   # Punch perf platform on minikube (Argo Workflows + SeaweedFS + registry)

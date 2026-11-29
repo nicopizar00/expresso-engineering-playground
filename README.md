@@ -22,13 +22,13 @@ cp .env.example .env                     # gitignored local config
 git submodule update --init --recursive  # vendor/punch performance tooling
 ./dev doctor                             # check Docker, Python, ports
 ./dev up                                 # postgres + otel-collector + bff (migrate + seed)
-./dev smoke                              # run 23 smoke checks, including one SSE frame
+./dev smoke                              # run 24 smoke checks, including one SSE frame
 ```
 
 Expected final line:
 
 ```
-All 23 smoke checks passed.
+All 24 smoke checks passed.
 ```
 
 Add more of the stack with `./dev up web`, `./dev up viz`, `./dev up obs`, or

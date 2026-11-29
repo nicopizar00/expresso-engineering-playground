@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import http.cookiejar
 import secrets
+import urllib.parse
 from typing import Callable, List, Optional
 
 from pg.ansi import dim, fail, green, header, pass_, red
@@ -207,6 +208,33 @@ def run() -> int:
             _expect("GET", "/orders?owner=bogus", 400, cookie_jar=jar),
         )
     )
+
+    def orders_pages() -> None:
+        def page(query: str) -> dict:
+            _, payload = request_json(
+                f"{API_BASE}/orders{query}", expect_status=200, cookie_jar=jar
+            )
+            if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
+                raise HttpError(f"Expected items array from /orders{query}")
+            return payload
+
+        first = page("?limit=1")
+        cursor = first.get("nextCursor")
+        if len(first["items"]) != 1 or not isinstance(cursor, str) or not cursor:
+            raise HttpError("page 1 must hold one order and a nextCursor")
+        second = page(f"?limit=1&cursor={urllib.parse.quote(cursor, safe='')}")
+        if len(second["items"]) != 1:
+            raise HttpError("page 2 must hold one order")
+        a, b = first["items"][0], second["items"][0]
+        if a.get("orderId") == b.get("orderId"):
+            raise HttpError("page 2 repeated page 1's order")
+        if str(b.get("placedAt")) > str(a.get("placedAt")):
+            raise HttpError("page 2 must not be newer than page 1")
+        if len(page("")["items"]) > 25:
+            raise HttpError("the default page must hold at most 25 orders")
+        _expect("GET", "/orders?cursor=not-a-cursor", 400, cookie_jar=jar)()
+
+    results.append(_check("GET  /orders?limit=1 (two pages)", orders_pages))
     # Retired route stays retired: no alias, plain 404.
     results.append(
         _check(
