@@ -61,7 +61,8 @@ Register that email to see it appear.
   `apps/bff/src/core/auth/auth-session.service.ts`.
 - Test the latest-order card's live hot to cold flip (no component or e2e
   test covers it).
-- Paginate `/me/orders` (currently unbounded).
+- Page `/me/orders` once an account holds more than 100 orders; the server
+  returns the 100 newest.
 - Clear the sign-in dialog's typed state (including the password) on close.
 - Tooling gap: `./dev up` does not rebuild the BFF image after code changes.
   Use `docker compose -f infra/docker/compose.yaml up -d --build bff`.

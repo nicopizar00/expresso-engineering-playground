@@ -80,7 +80,7 @@ flowchart LR
 ## 4. Local developer validation
 
 Before any of the layers above, `pnpm pg:smoke` (alias `./dev smoke`)
-provides a fast developer-loop validation: 23 checks across the active BFF
+provides a fast developer-loop validation: 24 checks across the active BFF
 endpoints (`/health`, `/products*`, cart CRUD, `POST /orders`, `/orders*`, `/me*`,
 `/visualization`) **plus a Server-Sent Events frame assertion** against
 `/visualization/events`. Asserts `200/201/202` and a non-empty `data:` frame

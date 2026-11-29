@@ -98,7 +98,7 @@ describe("OrdersService", () => {
       expect(prisma.order.findMany).toHaveBeenCalledOnce();
       expect(prisma.order.findMany).toHaveBeenCalledWith({
         include: { lines: true },
-        orderBy: { placedAt: "asc" },
+        orderBy: [{ placedAt: "asc" }, { orderId: "asc" }],
       });
     });
 
@@ -192,6 +192,91 @@ describe("OrdersService", () => {
       expect(typeof order.updatedAt).toBe("string");
       expect(order.placedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(order.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    });
+  });
+
+  describe("listPage()", () => {
+    const T = "2026-11-29T00:00:00.000Z";
+    const row = (orderId: string, placedAt = T) => ({
+      ...DB_ORDER,
+      orderId,
+      placedAt: new Date(placedAt),
+      updatedAt: new Date(placedAt),
+    });
+    // Load runs write many orders in the same millisecond: 30 share T.
+    const ids = Array.from({ length: 30 }, (_, i) => `ord_${101 + i}`);
+    const idsDescending = [...ids].reverse();
+    const input: CreateOrderInput = {
+      lines: [],
+      total: { amountMinor: 180, currency: "EUR" },
+    };
+
+    beforeEach(async () => {
+      prisma.order.findMany.mockResolvedValue(ids.map((id) => row(id)));
+      service = await makeService(prisma, domainEvents);
+    });
+
+    it("pages newest first with orderId breaking placedAt ties", () => {
+      const p1 = service.listPage({ limit: 25 });
+      expect(p1.items.map((o) => o.orderId)).toEqual(
+        idsDescending.slice(0, 25),
+      );
+      expect(p1.next).not.toBeNull();
+      const p2 = service.listPage({ cursor: p1.next!, limit: 25 });
+      expect(p2.items.map((o) => o.orderId)).toEqual(idsDescending.slice(25));
+      expect(p2.next).toBeNull();
+    });
+
+    it("keeps page 2 stable when newer orders arrive after page 1", async () => {
+      const p1 = service.listPage({ limit: 25 });
+      prisma.order.create
+        .mockResolvedValueOnce(row("ord_131", "2026-11-29T00:00:01.000Z"))
+        .mockResolvedValueOnce(row("ord_132", "2026-11-29T00:00:01.000Z"))
+        .mockResolvedValueOnce(row("ord_133", "2026-11-29T00:00:02.000Z"));
+      await service.create(input);
+      await service.create(input);
+      await service.create(input);
+      const p2 = service.listPage({ cursor: p1.next!, limit: 25 });
+      expect(p2.items.map((o) => o.orderId)).toEqual(idsDescending.slice(25));
+      expect(
+        service.listPage({ limit: 3 }).items.map((o) => o.orderId),
+      ).toEqual(["ord_133", "ord_132", "ord_131"]);
+    });
+
+    it("returns orders strictly older than a cursor that is not in the cache", () => {
+      // "ord_1155" sorts between ord_115 and ord_116.
+      const page = service.listPage({
+        cursor: { placedAt: T, orderId: "ord_1155" },
+        limit: 25,
+      });
+      expect(page.items.map((o) => o.orderId)).toEqual(
+        idsDescending.filter((id) => id <= "ord_115"),
+      );
+      expect(page.next).toBeNull();
+    });
+
+    it("keeps listAll sorted when a created order is older than the newest", async () => {
+      prisma.order.create.mockResolvedValueOnce(
+        row("ord_134", "2026-11-28T23:59:59.000Z"),
+      );
+      await service.create(input);
+      const all = service.listAll().map((o) => o.orderId);
+      expect(all[0]).toBe("ord_130");
+      expect(all.at(-1)).toBe("ord_134");
+    });
+  });
+
+  describe("listForAccount()", () => {
+    it("asks Postgres for at most the 100 newest of the account's orders", async () => {
+      await service.listForAccount({ username: "ana", email: "ana@x.test" });
+      expect(prisma.order.findMany).toHaveBeenLastCalledWith({
+        where: {
+          OR: [{ ownerUsername: "ana" }, { ownerEmail: "ana@x.test" }],
+        },
+        include: { lines: true },
+        orderBy: [{ placedAt: "desc" }, { orderId: "desc" }],
+        take: 100,
+      });
     });
   });
 
@@ -622,7 +707,8 @@ describe("order owner", () => {
         OR: [{ ownerUsername: "ana" }, { ownerEmail: "ana@example.test" }],
       },
       include: { lines: true },
-      orderBy: { placedAt: "desc" },
+      orderBy: [{ placedAt: "desc" }, { orderId: "desc" }],
+      take: 100,
     });
     expect(items[0]).toMatchObject({
       orderId: "ord_009",

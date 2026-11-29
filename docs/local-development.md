@@ -91,7 +91,7 @@ Target: http://localhost:3001
   ✓ GET  /visualization (scene shape)
   ✓ GET  /visualization/events (SSE)
 
-All 23 smoke checks passed.
+All 24 smoke checks passed.
 ```
 
 ## 4. Web app

@@ -46,6 +46,12 @@ describe("expressoApi routes", () => {
     ],
     ["getOrders", () => expressoApi.getOrders(), "GET", "/orders"],
     [
+      "getOrders with a cursor",
+      () => expressoApi.getOrders("a/b+c="),
+      "GET",
+      "/orders?cursor=a%2Fb%2Bc%3D",
+    ],
+    [
       "getMyOrders",
       () => expressoApi.getMyOrders(),
       "GET",

@@ -43,7 +43,7 @@
 | R3 | current-findings.md (runtime drift) | `pnpm pg:up full` fails: `unknown flag: --profile` | Documented dev workflow broken on some Compose versions | `--profile` placed after `up` subcommand | Pass profiles via `compose(args, { profiles })` (global flag) | `scripts/playground.mjs` | XS (≈0.5h) | High | Low | `pnpm pg:up full` starts web+viz; no flag error | done |
 | R4 | web-app-uat.md (SKIP rows) | Browser-only UX not verified | Visual confidence gap, not a known break | No browser automation in UAT run | Manual browser pass (now unblocked by R1) or wire a browser tool | n/a (manual) | M (≈half-day manual) | Medium | Low | Human walkthrough per web-app-uat.md §nav/cart/3D | done: [2026-11-28 run](../uat/web-app-uat-run-2026-11-28.md) |
 | R5 | current-findings.md (visualizer) | 3D scene did not reflect live domain state without manual reload | Visualizer felt frozen after web-app mutations | Embedded viz was pull-once with manual reload; no auto-poll | Interval polling (2 s) with in-flight guard, hidden-tab pause, reload resets timer | `apps/visualizer-3d/public/scene.js`, `index.html`, `README.md` | S | High | Low | Mutate domain → scene updates ≤2 s; smoke; zero anchors | done |
-| R6 | 2026-11-28 run, 08-4 | All orders renders every order (14,379 rows) | The page blocks for 47 s on a database that perf runs have filled | The BFF keeps every order in memory and `GET /orders` returns all of them; the list renders every row | Page `GET /orders` and the list | `apps/bff/src/modules/orders/orders.service.ts`, `apps/web/src/components/sections/OrdersSection.tsx`, `tests/e2e/fixtures/commerce-api.ts` | M | High | Medium: response shape changes | All orders opens in under 1 s with 14,000 orders; smoke; e2e | pending |
+| R6 | 2026-11-28 run, 08-4 | All orders renders every order (14,379 rows) | The page blocks for 47 s on a database that perf runs have filled | The BFF keeps every order in memory and `GET /orders` returns all of them; the list renders every row | Page `GET /orders` and the list | `apps/bff/src/modules/orders/orders.service.ts`, `apps/web/src/components/sections/OrdersSection.tsx`, `tests/e2e/fixtures/commerce-api.ts` | M | High | Medium: response shape changes | All orders opens in under 1 s with 14,000 orders; smoke; e2e | done |
 | R7 | 2026-11-28 run, 13-3 | `/visualization` and every SSE frame carry 4.8 MB | Each cart or order change sends 4.8 MB to every open visualizer | The legacy `items[]` is built from every order; no client reads it | Remove `items[]`; point the smoke check at `scene` | `apps/bff/src/modules/visualization/visualization.service.ts`, `visualization.types.ts`, `scripts/pg/smoke.py` | S | High | Low | SSE frame under 10 KB; smoke passes | done |
 | R8 | 2026-11-28 run, 01-6, 07-3, 08-3 | Native button and fieldset styles leak through | The wordmark and the order rows are unreadable; controls show raw borders | `globals.css` resets margin and padding only | Reset `button` and `fieldset` background, border, color, and font | `apps/web/app/globals.css` | XS | High | Low: recheck every button | Screenshots of the header, checkout, and order list | done |
 | R9 | 2026-11-28 run, extra-1 | The catalog is 0 px wide at 390 px | The product cannot be reached on a phone | Not traced | A narrow-viewport layout for the stage | `apps/web/app/page.tsx`, `apps/web/app/globals.css` | S to M | Medium | Low | Screenshot at 390 x 844 shows the catalog and Add | pending |
@@ -111,3 +111,12 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/orders/does-not-exi
   and the failure detail.
 - The failures are tracked as R6 to R12; the plan's drift as R13.
 
+## Validation results (2026-11-29, R6 orders paging)
+
+- R6: done. With 14,404 orders, `GET /orders` returns 25 orders in about
+  10 KB and 11 ms (5.9 MB before). Switching to All orders renders 25 rows in
+  191 ms with 1,332 DOM nodes (47 s and 359,582 nodes before); Load more
+  appends the next 25 with no repeated row. Demo Mode's All orders renders
+  without Load more. Smoke passes 24 of 24, including a two-page walk.
+- Scaling work left out of R6 is tracked in
+  [orders-scaling.md](orders-scaling.md).

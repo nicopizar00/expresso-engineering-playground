@@ -294,12 +294,25 @@ export async function installCommerceApiMock(
           message: 'owner must be "session" when present',
         });
       }
-      return fulfillJson(route, 200, {
-        items: Array.from(orders.values())
-          .filter((o) => owner === null || myOrderIds.has(o.orderId))
-          .sort(newestFirst)
-          .map(withTemperature),
-      });
+      const listed = Array.from(orders.values())
+        .filter((o) => owner === null || myOrderIds.has(o.orderId))
+        .sort(newestFirst)
+        .map(withTemperature);
+      if (owner !== null) {
+        return fulfillJson(route, 200, { items: listed, nextCursor: null });
+      }
+      // Pages like the BFF: 25 by default, newest first. The cursor is the
+      // orderId of the previous page's oldest order; opaque to the web app.
+      const params = new URL(request.url()).searchParams;
+      const limit = Number(params.get("limit") ?? 25);
+      const cursor = params.get("cursor");
+      const start = cursor
+        ? listed.findIndex((o) => o.orderId === cursor) + 1
+        : 0;
+      const items = listed.slice(start, start + limit);
+      const nextCursor =
+        start + limit < listed.length ? (items.at(-1)?.orderId ?? null) : null;
+      return fulfillJson(route, 200, { items, nextCursor });
     }
 
     if (method === "GET" && path === "/me/orders") {

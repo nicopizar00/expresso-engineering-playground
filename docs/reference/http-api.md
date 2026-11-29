@@ -162,11 +162,13 @@ An empty cart returns 400. A replay with a known idempotency key returns the ori
 
 ### `GET /orders`
 
-Returns `{ "items": [...] }` ordered by placement time, newest first. With no `owner` query parameter, it returns all orders. With `owner=session`, it returns orders associated with the caller's `sid` and creates that cookie when needed. Any other value, an empty value, or repeated `owner` parameters returns 400.
+Returns `{ "items": [...], "nextCursor": ... }`, newest first by `placedAt`, then by `orderId` when two orders share a `placedAt`. With no `owner` query parameter, it returns one page of all orders: 25 by default. Pass the previous response's `nextCursor` as `cursor` to get the next, older page; `nextCursor` is `null` on the last page. Orders placed after a cursor was issued never shift the pages that follow it. With `owner=session`, it returns every order associated with the caller's `sid`, creates that cookie when needed, and sets `nextCursor` to `null`. Any other `owner` value, an empty or repeated `owner`, a malformed or repeated `cursor`, a `limit` outside 1 to 100, or `cursor` or `limit` together with `owner` returns 400.
 
-| Query parameter | Type and values              | Usage                                                                               |
-| --------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
-| `owner`         | omitted or exactly `session` | Omit to list all orders. Set to `session` to list orders for the anonymous session. |
+| Query parameter | Type and values              | Usage                                                                                    |
+| --------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `owner`         | omitted or exactly `session` | Omit to list all orders. Set to `session` to list orders for the anonymous session.      |
+| `limit`         | integer from 1 to 100        | Set the page size. Defaults to 25. Only without `owner`.                                 |
+| `cursor`        | opaque string                | Pass the previous page's `nextCursor` to get the next, older page. Only without `owner`. |
 
 ### `GET /orders/:id`
 
@@ -207,7 +209,7 @@ Returns the current status projection for an order, or 404 if its ID is unknown.
 
 ### `GET /me/orders`
 
-Returns `{ "items": [...], "latest": ... }` for the signed-in user. Without a valid sign-in session, it returns 401.
+Returns `{ "items": [...], "latest": ... }` for the signed-in user: at most the 100 newest orders placed for the user's username or email, newest first. Without a valid sign-in session, it returns 401.
 
 | Response field | Type                   | Usage                                                                                    |
 | -------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
