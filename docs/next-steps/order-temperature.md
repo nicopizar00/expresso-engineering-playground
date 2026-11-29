@@ -20,7 +20,7 @@ is derived on every read — never stored, no scheduler.
 - **Perf:** `http-orders-status` consumes the `orders` dataset produced by
   `http-orders`, `http-purchase`, and `browser-purchase`
   (`--produce orders`); `EXPECT_TEMPERATURE=auto|hot|cold` selects the check.
-- **Smoke:** `./dev smoke` checks the typed status shape (20 checks).
+- **Smoke:** `./dev smoke` checks the typed status shape.
 
 ## Open follow-ups
 

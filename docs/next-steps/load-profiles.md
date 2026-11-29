@@ -1,10 +1,11 @@
 # Load profiles
 
-Status: built; local verification done; the Punch push, the pointer bump, and
-the GitHub form runs are pending. Named loads, load parameters, baselines,
-the `quick` and `baseline` GitHub forms, and Kubernetes support are
-implemented in Expresso and Punch. The k6 option precedence the design
-depends on and the local verification runs are recorded under Evidence.
+Status: open (one check left). Named loads, load parameters, baselines, the
+`quick` and `baseline` GitHub forms, and Kubernetes support are implemented
+in Expresso and Punch, and verified locally, on minikube, and from the GitHub
+forms. The Punch menu load builder check needs a TTY and has not been run
+(see Local verification). The k6 option precedence the design depends on and
+the verification runs are recorded under Evidence.
 Design: [spec](../superpowers/specs/2026-11-13-load-profiles-design.md).
 Plan: [plan](../superpowers/plans/2026-11-13-load-profiles.md).
 
@@ -98,3 +99,16 @@ Workflow plans (`./dev perf:workflow ... --plan`; no files written):
 Kubernetes (`./dev k8s:up`, `./dev k8s:perf:up`): `./dev perf:http-purchase --runtime k8s --quick` passed (5 iterations, config `5-iterations`); `--baseline` passed (724 iterations, config `baseline-http-purchase`, checks 100%). The cluster was stopped afterwards with `./dev k8s:down`.
 
 Gates: Punch suite 451 tests OK; Punch `ruff check` and `ruff format --check` clean; `pnpm pg:test` 288 tests OK; `scripts/pg` ruff gates clean; `npm run typecheck && npm test && npm run build` in `tests/performance/k6` pass (34 tests); `./dev perf:forms --check` passes.
+
+### GitHub verification
+
+Date: 2026-11-27, Expresso `9f1c8f3` with Punch `b9c2ffa`. Each form was
+dispatched by hand, and every run concluded `success`. Run time is the GitHub
+run's wall time, stack start included.
+
+| Form run                                     | Load       | Run time   | GitHub run    |
+| -------------------------------------------- | ---------- | ---------- | ------------- |
+| `perf-job`: `http-cart`                      | `quick`    | 3 min 8 s  | `46043613294` |
+| `perf-job`: `http-cart`                      | `baseline` | 5 min 10 s | `46043623178` |
+| `perf-workflow`: `http-cart` → `http-orders` | `quick`    | 3 min 35 s | `46043617654` |
+| `perf-workflow`: `http-cart` → `http-orders` | `baseline` | 7 min 12 s | `46043628028` |
