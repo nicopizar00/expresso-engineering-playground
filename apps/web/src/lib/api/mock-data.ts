@@ -377,22 +377,26 @@ function newestFirst(a: StoredMockOrder, b: StoredMockOrder): number {
   return Date.parse(b.placedAt) - Date.parse(a.placedAt);
 }
 
-export function getAllMockOrders(): { items: Order[] } {
+// Unpaged: the mock holds a handful of orders, so nextCursor is always null.
+export function getAllMockOrders(): { items: Order[]; nextCursor: null } {
   if (shouldSimulateEmpty()) {
-    return { items: [] };
+    return { items: [], nextCursor: null };
   }
   return {
+    nextCursor: null,
     items: Array.from(mockOrders.values())
       .sort(newestFirst)
       .map(withTemperature),
   };
 }
 
-export function getMyMockOrders(): { items: Order[] } {
+// Unpaged: the mock holds a handful of orders, so nextCursor is always null.
+export function getMyMockOrders(): { items: Order[]; nextCursor: null } {
   if (shouldSimulateEmpty()) {
-    return { items: [] };
+    return { items: [], nextCursor: null };
   }
   return {
+    nextCursor: null,
     items: Array.from(mockOrders.values())
       .filter((o) => myMockOrderIds.has(o.orderId))
       .sort(newestFirst)

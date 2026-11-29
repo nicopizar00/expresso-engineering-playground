@@ -26,7 +26,6 @@ import {
   Order,
   OrderStatusResponse,
   OrderTemperature,
-  OrdersResponse,
   formatMoney,
 } from "@/lib/api/expresso-api";
 import { PageLoadingState } from "@/components/system/LoadingSkeleton";
@@ -131,12 +130,18 @@ function OrderRow({
 
 export type OrdersScope = "account" | "mine" | "all";
 
+// What every list endpoint shares: the orders, plus `latest` from /me/orders.
+type OrderListResponse = {
+  items: ReadonlyArray<Order>;
+  latest?: Order | null;
+};
+
 const scopeConfig: Record<
   OrdersScope,
   {
     label: string;
     swrKey: string;
-    fetch: () => Promise<OrdersResponse & { latest?: Order | null }>;
+    fetch: () => Promise<OrderListResponse>;
     emptyTitle: string;
     emptyHint: string;
   }
@@ -199,13 +204,14 @@ function OrdersList({
   onSelect: (orderId: string) => void;
 }) {
   const cfg = scopeConfig[scope];
-  const { data, error, isLoading, mutate } = useSWR<
-    OrdersResponse & { latest?: Order | null },
-    Error
-  >(cfg.swrKey, cfg.fetch, {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-  });
+  const { data, error, isLoading, mutate } = useSWR<OrderListResponse, Error>(
+    cfg.swrKey,
+    cfg.fetch,
+    {
+      revalidateOnFocus: false,
+      shouldRetryOnError: false,
+    },
+  );
   // Counts revalidation attempts so the cool-down timer re-arms even when
   // the refetch returns an unchanged (still hot) response.
   const [attempt, setAttempt] = useState(0);

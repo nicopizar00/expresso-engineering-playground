@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { SessionService } from "../../core/session/session.service";
+import { encodeOrderCursor } from "./order-cursor";
 import { OrdersController } from "./orders.controller";
 import { OrdersService } from "./orders.service";
 import type { Order } from "./orders.types";
@@ -33,6 +34,7 @@ function makeController(
 ) {
   const svc = {
     listAll: vi.fn().mockReturnValue([DEMO_ORDER]),
+    listPage: vi.fn().mockReturnValue({ items: [DEMO_ORDER], next: null }),
     listForSession: vi.fn().mockReturnValue([]),
     get: vi.fn().mockImplementation((id: string) => {
       if (id === "ord_demo") return DEMO_ORDER;
@@ -55,36 +57,104 @@ describe("OrdersController", () => {
   describe("GET /orders", () => {
     const req = {} as Request;
     const res = {} as Response;
+    const KEY = { placedAt: DEMO_ORDER.placedAt, orderId: "ord_demo" };
 
-    it("without owner returns all orders and never touches the session", () => {
+    it("without owner returns the first page of 25 and never touches the session", () => {
       const { controller, svc, session } = makeController();
-      const result = controller.list(undefined, req, res);
-      expect(result).toEqual({ items: [DEMO_ORDER] });
-      expect(svc.listAll).toHaveBeenCalledOnce();
+      const result = controller.list(undefined, undefined, undefined, req, res);
+      expect(svc.listPage).toHaveBeenCalledWith({ limit: 25 });
+      expect(result).toEqual({ items: [DEMO_ORDER], nextCursor: null });
       expect(session.resolveSessionId).not.toHaveBeenCalled();
     });
 
-    it("returns empty items when no orders exist", () => {
+    it("encodes the next key as an opaque cursor", () => {
       const { controller } = makeController({
-        listAll: vi.fn().mockReturnValue([]),
+        listPage: vi.fn().mockReturnValue({ items: [DEMO_ORDER], next: KEY }),
       });
-      expect(controller.list(undefined, req, res)).toEqual({ items: [] });
+      expect(
+        controller.list(undefined, undefined, undefined, req, res).nextCursor,
+      ).toBe(encodeOrderCursor(KEY));
     });
 
-    it("owner=session resolves the session and lists only its orders", () => {
+    it("passes a decoded cursor and a limit through", () => {
+      const { controller, svc } = makeController();
+      controller.list(undefined, encodeOrderCursor(KEY), "10", req, res);
+      expect(svc.listPage).toHaveBeenCalledWith({ cursor: KEY, limit: 10 });
+    });
+
+    it("returns an empty page when no orders exist", () => {
+      const { controller } = makeController({
+        listPage: vi.fn().mockReturnValue({ items: [], next: null }),
+      });
+      expect(
+        controller.list(undefined, undefined, undefined, req, res),
+      ).toEqual({ items: [], nextCursor: null });
+    });
+
+    it.each([
+      ["zero", "0"],
+      ["above the maximum", "101"],
+      ["not a number", "abc"],
+      ["a fraction", "2.5"],
+      ["repeated", ["1", "2"]],
+    ] as const)("limit %s → 400", (_label, limit) => {
+      const { controller, svc } = makeController();
+      expect(() =>
+        controller.list(
+          undefined,
+          undefined,
+          limit as string | string[],
+          req,
+          res,
+        ),
+      ).toThrow(BadRequestException);
+      expect(svc.listPage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["malformed", "not-a-cursor"],
+      ["repeated", [encodeOrderCursor(KEY), encodeOrderCursor(KEY)]],
+    ] as const)("cursor %s → 400", (_label, cursor) => {
+      const { controller, svc } = makeController();
+      expect(() =>
+        controller.list(
+          undefined,
+          cursor as string | string[],
+          undefined,
+          req,
+          res,
+        ),
+      ).toThrow(BadRequestException);
+      expect(svc.listPage).not.toHaveBeenCalled();
+    });
+
+    it("owner=session resolves the session and lists only its orders, unpaged", () => {
       const { controller, svc, session } = makeController({
         listForSession: vi.fn().mockReturnValue([DEMO_ORDER]),
       });
-      const result = controller.list("session", req, res);
+      const result = controller.list("session", undefined, undefined, req, res);
       expect(session.resolveSessionId).toHaveBeenCalledWith(req, res);
       expect(svc.listForSession).toHaveBeenCalledWith("sid_test");
-      expect(svc.listAll).not.toHaveBeenCalled();
-      expect(result.items.map((o) => o.orderId)).toEqual(["ord_demo"]);
+      expect(svc.listPage).not.toHaveBeenCalled();
+      expect(result).toEqual({ items: [DEMO_ORDER], nextCursor: null });
     });
 
     it("owner=session returns an empty envelope for a fresh session", () => {
       const { controller } = makeController({}, "sid_brand_new");
-      expect(controller.list("session", req, res)).toEqual({ items: [] });
+      expect(
+        controller.list("session", undefined, undefined, req, res),
+      ).toEqual({ items: [], nextCursor: null });
+    });
+
+    it.each([
+      ["a cursor", encodeOrderCursor(KEY), undefined],
+      ["a limit", undefined, "10"],
+    ] as const)("owner=session with %s → 400", (_label, cursor, limit) => {
+      const { controller, session } = makeController();
+      expect(() => controller.list("session", cursor, limit, req, res)).toThrow(
+        BadRequestException,
+      );
+      expect(session.resolveSessionId).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -94,9 +164,15 @@ describe("OrdersController", () => {
     ] as const)("owner %s → 400", (_label, owner) => {
       const { controller, svc, session } = makeController();
       expect(() =>
-        controller.list(owner as string | string[], req, res),
+        controller.list(
+          owner as string | string[],
+          undefined,
+          undefined,
+          req,
+          res,
+        ),
       ).toThrow(BadRequestException);
-      expect(svc.listAll).not.toHaveBeenCalled();
+      expect(svc.listPage).not.toHaveBeenCalled();
       expect(session.resolveSessionId).not.toHaveBeenCalled();
     });
 

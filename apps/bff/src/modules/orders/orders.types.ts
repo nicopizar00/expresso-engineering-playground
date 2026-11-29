@@ -30,8 +30,11 @@ export interface Order {
 // What the service caches: an Order minus its read-time temperature fields.
 export type StoredOrder = Omit<Order, "temperature" | "coolsAt">;
 
+// GET /orders: newest first. `nextCursor` fetches the next (older) page;
+// null on the last page and always for ?owner=session.
 export interface OrdersResponse {
   readonly items: ReadonlyArray<Order>;
+  readonly nextCursor: string | null;
 }
 
 export interface CreateOrderInput {

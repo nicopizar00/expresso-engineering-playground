@@ -104,8 +104,11 @@ export interface Order {
   readonly coolsAt: string;
 }
 
+// GET /orders: newest first. `nextCursor` fetches the next (older) page;
+// null on the last page and always for ?owner=session.
 export interface OrdersResponse {
   readonly items: ReadonlyArray<Order>;
+  readonly nextCursor: string | null;
 }
 
 // GET /orders/:id/status — read straight from Postgres.

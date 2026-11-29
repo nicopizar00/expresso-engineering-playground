@@ -20,6 +20,7 @@ import {
   coolsAt,
   temperatureOf,
 } from "./order-temperature";
+import { compareOrderKeys, type OrderKey } from "./order-cursor";
 import type {
   CreateOrderInput,
   Order,
@@ -88,8 +89,9 @@ export class OrdersService implements OnModuleInit {
   async onModuleInit() {
     const rows = await this.prisma.order.findMany({
       include: { lines: true },
-      orderBy: { placedAt: "asc" },
+      orderBy: [{ placedAt: "asc" }, { orderId: "asc" }],
     });
+    // Kept in (placedAt, orderId) order so a page is a slice, not a sort.
     this.cache = rows.map(toOrder);
     for (const row of rows) {
       if (row.clientRequestId) {
@@ -126,12 +128,58 @@ export class OrdersService implements OnModuleInit {
     };
   }
 
-  // Newest first (copy before sorting; the cache keeps insertion order).
+  // Every order, newest first.
   listAll(): ReadonlyArray<Order> {
     const now = new Date();
-    return [...this.cache]
-      .sort((a, b) => Date.parse(b.placedAt) - Date.parse(a.placedAt))
+    return [...this.cache].reverse().map((o) => this.withTemperature(o, now));
+  }
+
+  // Newest first: up to `limit` orders strictly older than `cursor` (or the
+  // newest orders without one). `next` is the key of the oldest returned
+  // order while older orders remain.
+  listPage(options: { cursor?: OrderKey; limit: number }): {
+    items: ReadonlyArray<Order>;
+    next: OrderKey | null;
+  } {
+    const end = options.cursor
+      ? this.firstIndexAtOrAfter(options.cursor)
+      : this.cache.length;
+    const start = Math.max(0, end - options.limit);
+    const now = new Date();
+    const items = this.cache
+      .slice(start, end)
+      .reverse()
       .map((o) => this.withTemperature(o, now));
+    const oldest = this.cache[start];
+    const next =
+      start > 0 && oldest
+        ? { placedAt: oldest.placedAt, orderId: oldest.orderId }
+        : null;
+    return { items, next };
+  }
+
+  private firstIndexAtOrAfter(key: OrderKey): number {
+    let lo = 0;
+    let hi = this.cache.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (compareOrderKeys(this.cache[mid]!, key) < 0) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  // New orders almost always belong at the end; the search keeps the order
+  // right when one does not (clock skew, a concurrent-retry winner).
+  private insertSorted(order: StoredOrder): void {
+    let lo = 0;
+    let hi = this.cache.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (compareOrderKeys(this.cache[mid]!, order) <= 0) lo = mid + 1;
+      else hi = mid;
+    }
+    this.cache.splice(lo, 0, order);
   }
 
   // Reads Postgres (not the cache) so orders placed for this username/email
@@ -264,7 +312,7 @@ export class OrdersService implements OnModuleInit {
             if (winner) {
               const replay = toOrder(winner);
               if (!this.cache.find((o) => o.orderId === replay.orderId)) {
-                this.cache.push(replay);
+                this.insertSorted(replay);
               }
               this.idempotencyIndex.set(input.clientRequestId, replay.orderId);
               if (winner.sessionId) {
@@ -282,7 +330,7 @@ export class OrdersService implements OnModuleInit {
         }
 
         const order = toOrder(row);
-        this.cache.push(order);
+        this.insertSorted(order);
         if (row.sessionId) {
           this.sessionIndex.set(order.orderId, row.sessionId);
         }
