@@ -293,12 +293,14 @@ def run() -> int:
 
     def viz_data() -> None:
         _, payload = request_json(f"{API_BASE}/visualization", expect_status=200, cookie_jar=jar)
-        if (
-            not isinstance(payload, dict)
-            or not isinstance(payload.get("items"), list)
-            or not payload["items"]
-        ):
-            raise HttpError("Expected non-empty items array")
+        if not isinstance(payload, dict):
+            raise HttpError("Expected a JSON object")
+        if "items" in payload:
+            raise HttpError("Unexpected legacy items[] in the visualization snapshot")
+        scene = payload.get("scene")
+        products = scene.get("products") if isinstance(scene, dict) else None
+        if not isinstance(products, list) or not products:
+            raise HttpError("Expected non-empty scene.products")
 
     results.append(_check("GET  /visualization", viz_data))
 

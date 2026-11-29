@@ -22,7 +22,8 @@ Spec: [`docs/superpowers/specs/2026-10-05-login-design.md`](../superpowers/specs
   checkout, Orders tabs My account (signed in only) / This browser / All
   orders, an owner label ("for ana", "for x@example.test", "guest") on rows
   in every tab, and a latest-order card with live hot/cold.
-- **Smoke:** 20 checks (register, me, order for self, account latest hot).
+- **Smoke:** checks register, me, an order for self, and the account's latest
+  hot order.
 
 ## Demo accounts (seed)
 

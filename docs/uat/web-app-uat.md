@@ -523,6 +523,12 @@ Pass criterion:
 
 - The visualizer is not stale after an explicit reload or reopening `/viz`.
 
+## Runs
+
+- 2026-11-28, browser through Playwright:
+  [web-app-uat-run-2026-11-28.md](web-app-uat-run-2026-11-28.md).
+- 2026-05-29, shell only: the execution log below.
+
 ## Execution Log - 2026-05-29
 
 Environment:

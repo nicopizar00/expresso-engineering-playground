@@ -5,8 +5,8 @@
 // this module.
 //
 // Public surface:
-//   - GET /visualization — aggregates catalog and orders into a flat
-//     VisualizationItem[] the frontend renders as 3D primitives.
+//   - GET /visualization — a `{ scene }` snapshot: catalog products, the
+//     recent orders, and aggregates over every order.
 //   - GET /visualization/events — SSE: full snapshot on connect and per mutation
 
 import { Module } from "@nestjs/common";

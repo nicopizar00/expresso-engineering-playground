@@ -14,7 +14,14 @@ Spec: [`docs/superpowers/specs/2026-10-05-hot-status-banner-design.md`](../super
   "☕ 2 hot coffees — next one cools in 3:12". SWR polls every 15 s (paused in
   hidden tabs), refetches 500 ms after `nextCoolsAt`, and after checkout and
   sign-in.
-- **Smoke:** 21 checks (adds hot-status after order for self).
+- **Perf:** the `http-purchase-registered` → `http-auth-login` →
+  `http-me-hot-status` Punch workflow, with Punch optional datasets for the
+  login fallback. See the "http-purchase-registered → http-auth-login →
+  http-me-hot-status" section of
+  [`tests/performance/k6/README.md`](../../tests/performance/k6/README.md).
+  The Kubernetes runtime cannot run it yet: it has no optional dataset slot
+  ([punch-k8s.md](punch-k8s.md), follow-up 8).
+- **Smoke:** checks hot-status after an order for self.
 
 ## Why polling, not streaming
 
@@ -30,11 +37,6 @@ traffic identical to what Punch drives.
 
 ## Open follow-ups
 
-- **Load workflow (shipped 2026-10-06):** `http-purchase-registered` →
-  `http-auth-login` → `http-me-hot-status` k6 jobs, with Punch optional
-  datasets for the login fallback. See the "http-purchase-registered →
-  http-auth-login → http-me-hot-status" section
-  of [`tests/performance/k6/README.md`](../../tests/performance/k6/README.md).
 - **SSE push** (`GET /me/hot-status/stream`) with owner-carrying domain
   events, once Punch can drive SSE (`xk6-sse`).
 - An order placed for me from another browser shows up within one poll

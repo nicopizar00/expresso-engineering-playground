@@ -434,7 +434,7 @@ function OrderDetailView({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-sm font-medium mb-6 transition-colors hover:opacity-80"
+        className="inline-flex items-center gap-1.5 py-1 text-sm font-medium mb-6 transition-colors hover:opacity-80"
         style={{ color: "var(--muted-foreground)" }}
       >
         <ArrowLeft className="h-4 w-4" />

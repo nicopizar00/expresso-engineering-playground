@@ -10,8 +10,10 @@ git grep -n "TODO(next-steps/"
 
 ## Open threads (priority order)
 
-1. **[UAT remediation](uat-remediation.md)** — code blockers fixed; a manual
-   browser walkthrough (nav, cart drawer, Demo Mode, `/dev` cards) remains.
+1. **[UAT remediation](uat-remediation.md)**: the browser walkthrough ran on
+   2026-11-28: 11 failures and the plan's drift, tracked as R6 to R13, led
+   by an All orders list that blocks the page for 47 s and a 4.8 MB
+   visualizer frame.
 2. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.
@@ -31,8 +33,10 @@ git grep -n "TODO(next-steps/"
    jobs and Punch workflows run locally and from the `perf-job` and
    `perf-workflow` GitHub forms (verified on GitHub); next: settle the open
    questions so a person can run a job or a workflow from one page.
-9. **[Load profiles](load-profiles.md)**: named loads and load parameters
-   for Punch jobs; the k6 0.54 precedence probe passes, implementation next.
+9. **[Load profiles](load-profiles.md)**: named loads, load parameters, and
+   baselines for Punch jobs, verified locally, on minikube, and from the
+   GitHub forms; remaining: the Punch menu load builder check, which needs a
+   TTY.
 
 ## Done
 

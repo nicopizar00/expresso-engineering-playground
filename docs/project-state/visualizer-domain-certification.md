@@ -157,9 +157,12 @@ Recommendation:
   Three.js layer.
 - Keep the standalone static visualizer boundary.
 
-### C2 - The Data Contract Mixes Meaning and Representation
+### C2 - The Data Contract Mixes Meaning and Representation _(resolved by EOC-2 and UAT R7)_
 
-Severity: high.
+Severity: high. **Status: resolved 2026-11-28.**
+
+The BFF emits only the typed `scene`; the `items[]` array with `type` and
+`positionHint` is gone. The original finding follows for traceability.
 
 The backend currently emits `type: "cube" | "sphere" | "marker"` and
 `positionHint`. That makes the BFF partly responsible for visual
