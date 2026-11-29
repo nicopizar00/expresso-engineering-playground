@@ -163,6 +163,46 @@ export async function expectCssUtilityContract(page: Page): Promise<void> {
   }
 }
 
+// The utility classes assume Tailwind's base layer: controls inherit the page
+// font and color, buttons are transparent with no border, and a `.border`
+// class draws a solid line. Without it, buttons fall back to the browser's
+// grey `buttonface` and outset border, and `.border` draws nothing.
+export async function expectBaseElementReset(page: Page): Promise<void> {
+  const styles = await page.evaluate(() => {
+    const read = (tag: string, className = "") => {
+      const element = document.createElement(tag);
+      element.className = className;
+      element.style.visibility = "hidden";
+      document.body.append(element);
+      const style = getComputedStyle(element);
+      const snapshot = {
+        backgroundColor: style.backgroundColor,
+        borderTopStyle: style.borderTopStyle,
+        borderTopWidth: style.borderTopWidth,
+        color: style.color,
+        fontFamily: style.fontFamily,
+      };
+      element.remove();
+      return snapshot;
+    };
+    const body = getComputedStyle(document.body);
+    return {
+      body: { color: body.color, fontFamily: body.fontFamily },
+      bordered: read("div", "border"),
+      button: read("button"),
+      fieldset: read("fieldset"),
+    };
+  });
+
+  expect(styles.button.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(styles.button.borderTopWidth).toBe("0px");
+  expect(styles.button.color).toBe(styles.body.color);
+  expect(styles.button.fontFamily).toBe(styles.body.fontFamily);
+  expect(styles.fieldset.borderTopWidth).toBe("0px");
+  expect(styles.bordered.borderTopWidth).toBe("1px");
+  expect(styles.bordered.borderTopStyle).toBe("solid");
+}
+
 async function requiredBoundingBox(locator: Locator) {
   const box = await locator.boundingBox();
 

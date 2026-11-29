@@ -1,10 +1,38 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 
+/* Base reset. The utility classes below assume it, as Tailwind's base layer
+   does: a border class sets only a width, and controls take the page's font
+   and color instead of the browser's form defaults. */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
   margin: 0;
+  padding: 0;
+  border-width: 0;
+  border-style: solid;
+  border-color: var(--border);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  color: inherit;
+  background-color: transparent;
+  background-image: none;
+}
+
+fieldset {
+  min-width: 0;
+}
+
+legend {
   padding: 0;
 }
 
@@ -421,6 +449,12 @@ body {
 }
 .min-h-\[80px\] {
   min-height: 80px;
+}
+.min-h-\[30px\] {
+  min-height: 30px;
+}
+.min-h-\[32px\] {
+  min-height: 32px;
 }
 .max-w-md {
   max-width: 28rem;

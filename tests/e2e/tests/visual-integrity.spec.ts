@@ -3,6 +3,7 @@ import { installCommerceApiMock, type Product } from "../fixtures/commerce-api";
 import {
   clickVisualCenter,
   expectCenterHits,
+  expectBaseElementReset,
   expectCssUtilityContract,
   expectInViewport,
   expectNoHorizontalOverflow,
@@ -50,6 +51,7 @@ test.describe("visual UI integrity - desktop", () => {
     await page.goto("/");
 
     await expectCssUtilityContract(page);
+    await expectBaseElementReset(page);
     await expectNoHorizontalOverflow(page);
 
     for (const label of ["Catalog", "Orders", "Performance", "API"]) {
@@ -183,9 +185,7 @@ test.describe("visual UI integrity - desktop", () => {
 
     const back = page.getByRole("button", { name: /Back to orders/i });
     await back.scrollIntoViewIfNeeded();
-    await expectVisualActionable(back, { minHeight: 20, minWidth: 80 });
-    // The text-style Back link renders ~21.5px tall, below clickVisualCenter's
-    // 24px default, so click after the explicit 20px actionable check.
+    await expectVisualActionable(back, { minHeight: 24, minWidth: 80 });
     await back.click();
 
     const mine = page
