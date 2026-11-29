@@ -134,12 +134,15 @@ export default function () {
     const res = http.get(url("/visualization"));
     check(res, {
       "visualization 200": (r) => r.status === 200,
+      // The scene lists the 10 most recently updated orders; this VU's
+      // order is among them right after its own checkout.
       "visualizer ok after order": (r) => {
         try {
-          const items = r.json("items");
-          const expectedId = `viz_order_${orderId}`;
+          const recent = r.json("scene.recentOrders") as Array<{
+            orderId: string;
+          }>;
           return (
-            Array.isArray(items) && items.some((i: any) => i.id === expectedId)
+            Array.isArray(recent) && recent.some((o) => o.orderId === orderId)
           );
         } catch {
           return false;
