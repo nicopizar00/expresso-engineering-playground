@@ -9,8 +9,9 @@
  * order id and list scope so they survive this component remounting on section switches.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
 import {
   Package,
   ArrowLeft,
@@ -24,6 +25,7 @@ import {
 import {
   expressoApi,
   Order,
+  OrdersResponse,
   OrderStatusResponse,
   OrderTemperature,
   formatMoney,
@@ -84,6 +86,8 @@ function OrderRow({
   return (
     <button
       type="button"
+      data-testid="order-row"
+      data-order-id={order.orderId}
       onClick={() => onSelect(order.orderId)}
       className="w-full flex items-center justify-between p-4 transition-colors hover:opacity-90 text-left"
       style={{ borderBottom: "1px solid var(--border)" }}
@@ -138,35 +142,36 @@ type OrderListResponse = {
 
 const scopeConfig: Record<
   OrdersScope,
-  {
-    label: string;
-    swrKey: string;
-    fetch: () => Promise<OrderListResponse>;
-    emptyTitle: string;
-    emptyHint: string;
-  }
+  { label: string; emptyTitle: string; emptyHint: string }
 > = {
   account: {
     label: "My account",
-    swrKey: "orders-account",
-    fetch: () => expressoApi.getAccountOrders(),
     emptyTitle: "No orders yet for you",
     emptyHint: "Orders placed for your username or email show up here",
   },
   mine: {
     label: "This browser",
-    swrKey: "orders-mine",
-    fetch: () => expressoApi.getMyOrders(),
     emptyTitle: "This browser has not placed any orders yet",
     emptyHint: "Place an order from the catalog to see it here",
   },
   all: {
     label: "All orders",
-    swrKey: "orders",
-    fetch: () => expressoApi.getOrders(),
     emptyTitle: "No orders yet",
     emptyHint: "Orders will appear here after checkout",
   },
+};
+
+// My account (capped at 100 by the BFF) and This browser come back in one
+// request; All orders pages (AllOrdersList).
+const singleListSources: Record<
+  Exclude<OrdersScope, "all">,
+  { swrKey: string; fetch: () => Promise<OrderListResponse> }
+> = {
+  account: {
+    swrKey: "orders-account",
+    fetch: () => expressoApi.getAccountOrders(),
+  },
+  mine: { swrKey: "orders-mine", fetch: () => expressoApi.getMyOrders() },
 };
 
 // Floor on the delay: if the browser clock runs ahead of the server, the
@@ -196,30 +201,24 @@ function useRevalidateAtCoolDown(
   }, [orders, revalidate, attempt]);
 }
 
-function OrdersList({
+function OrdersListBody({
   scope,
+  orders,
+  latest,
+  isLoading,
+  error,
   onSelect,
+  footer,
 }: {
   scope: OrdersScope;
+  orders: ReadonlyArray<Order>;
+  latest?: Order | null;
+  isLoading: boolean;
+  error: Error | undefined;
   onSelect: (orderId: string) => void;
+  footer?: React.ReactNode;
 }) {
   const cfg = scopeConfig[scope];
-  const { data, error, isLoading, mutate } = useSWR<OrderListResponse, Error>(
-    cfg.swrKey,
-    cfg.fetch,
-    {
-      revalidateOnFocus: false,
-      shouldRetryOnError: false,
-    },
-  );
-  // Counts revalidation attempts so the cool-down timer re-arms even when
-  // the refetch returns an unchanged (still hot) response.
-  const [attempt, setAttempt] = useState(0);
-  const revalidate = useCallback(() => {
-    void mutate().finally(() => setAttempt((n) => n + 1));
-  }, [mutate]);
-  useRevalidateAtCoolDown(data?.items, revalidate, attempt);
-
   if (isLoading) return <PageLoadingState message="Loading orders..." />;
 
   if (error) {
@@ -251,8 +250,6 @@ function OrdersList({
     );
   }
 
-  const orders = data?.items ?? [];
-
   if (orders.length === 0) {
     return (
       <div className="text-center py-12">
@@ -280,13 +277,123 @@ function OrdersList({
 
   return (
     <div>
-      {data?.latest && (
-        <LatestOrderCard order={data.latest} onSelect={onSelect} />
-      )}
+      {latest && <LatestOrderCard order={latest} onSelect={onSelect} />}
       {orders.map((order) => (
         <OrderRow key={order.orderId} order={order} onSelect={onSelect} />
       ))}
+      {footer}
     </div>
+  );
+}
+
+// Counts revalidation attempts so the cool-down timer re-arms even when the
+// refetch returns an unchanged (still hot) response.
+function useCoolDownRevalidation(
+  orders: ReadonlyArray<Order> | undefined,
+  mutate: () => Promise<unknown>,
+) {
+  const [attempt, setAttempt] = useState(0);
+  const revalidate = useCallback(() => {
+    void mutate().finally(() => setAttempt((n) => n + 1));
+  }, [mutate]);
+  useRevalidateAtCoolDown(orders, revalidate, attempt);
+}
+
+function OrdersList({
+  scope,
+  onSelect,
+}: {
+  scope: Exclude<OrdersScope, "all">;
+  onSelect: (orderId: string) => void;
+}) {
+  const source = singleListSources[scope];
+  const { data, error, isLoading, mutate } = useSWR<OrderListResponse, Error>(
+    source.swrKey,
+    source.fetch,
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  );
+  useCoolDownRevalidation(data?.items, mutate);
+  return (
+    <OrdersListBody
+      scope={scope}
+      orders={data?.items ?? []}
+      latest={data?.latest}
+      isLoading={isLoading}
+      error={error}
+      onSelect={onSelect}
+    />
+  );
+}
+
+type AllOrdersKey = readonly ["orders-all", string | null];
+
+// Page 1 has no cursor; each later page follows the previous page's
+// nextCursor, and a null nextCursor ends the list.
+function allOrdersKey(
+  _index: number,
+  previous: OrdersResponse | null,
+): AllOrdersKey | null {
+  if (previous && !previous.nextCursor) return null;
+  return ["orders-all", previous?.nextCursor ?? null];
+}
+
+function AllOrdersList({ onSelect }: { onSelect: (orderId: string) => void }) {
+  const { data, error, isLoading, isValidating, size, setSize, mutate } =
+    useSWRInfinite<OrdersResponse, Error>(
+      allOrdersKey,
+      ([, cursor]: AllOrdersKey) => expressoApi.getOrders(cursor ?? undefined),
+      {
+        revalidateOnFocus: false,
+        shouldRetryOnError: false,
+        // Load more only appends; the cool-down timer revalidates every page.
+        revalidateFirstPage: false,
+      },
+    );
+
+  // Pages can overlap when orders arrive between requests; show each once.
+  const orders = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Order[] = [];
+    for (const page of data ?? []) {
+      for (const order of page.items) {
+        if (seen.has(order.orderId)) continue;
+        seen.add(order.orderId);
+        out.push(order);
+      }
+    }
+    return out;
+  }, [data]);
+  useCoolDownRevalidation(orders, mutate);
+
+  const hasMore = Boolean(data?.[data.length - 1]?.nextCursor);
+  const loadingMore = isValidating && size > (data?.length ?? 0);
+
+  return (
+    <OrdersListBody
+      scope="all"
+      orders={orders}
+      isLoading={isLoading}
+      error={error}
+      onSelect={onSelect}
+      footer={
+        hasMore && (
+          <div className="p-4 flex justify-center">
+            <button
+              type="button"
+              onClick={() => void setSize(size + 1)}
+              disabled={loadingMore}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium min-h-[32px] transition-colors hover:opacity-90 disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--secondary)",
+                color: "var(--foreground)",
+              }}
+            >
+              {loadingMore ? "Loading..." : "Load more"}
+            </button>
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -359,7 +466,11 @@ function OrdersListView({
             ))}
         </div>
         <div data-testid="orders-list" data-scope={scope} role="tabpanel">
-          <OrdersList key={scope} scope={scope} onSelect={onSelect} />
+          {scope === "all" ? (
+            <AllOrdersList onSelect={onSelect} />
+          ) : (
+            <OrdersList key={scope} scope={scope} onSelect={onSelect} />
+          )}
         </div>
       </div>
     </div>

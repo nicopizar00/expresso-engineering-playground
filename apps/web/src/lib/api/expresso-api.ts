@@ -313,7 +313,8 @@ const mockApi = {
     return createMockOrder();
   },
 
-  async getOrders(): Promise<OrdersResponse> {
+  // The mock is unpaged: it ignores the cursor and returns nextCursor: null.
+  async getOrders(_cursor?: string): Promise<OrdersResponse> {
     await simulateLatency();
     return getAllMockOrders();
   },
@@ -440,8 +441,10 @@ const realApi = {
     return request<CheckoutResponse>("POST", "/orders", input);
   },
 
-  getOrders(): Promise<OrdersResponse> {
-    return request<OrdersResponse>("GET", "/orders");
+  // One page, newest first; pass the previous page's nextCursor for the next.
+  getOrders(cursor?: string): Promise<OrdersResponse> {
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    return request<OrdersResponse>("GET", `/orders${query}`);
   },
 
   // Session-scoped: the BFF resolves the caller from the `sid` cookie,
@@ -563,8 +566,8 @@ export const expressoApi = {
     return isDemoMode() ? mockApi.checkout(input) : realApi.checkout(input);
   },
 
-  getOrders(): Promise<OrdersResponse> {
-    return isDemoMode() ? mockApi.getOrders() : realApi.getOrders();
+  getOrders(cursor?: string): Promise<OrdersResponse> {
+    return isDemoMode() ? mockApi.getOrders(cursor) : realApi.getOrders(cursor);
   },
 
   getMyOrders(): Promise<OrdersResponse> {
