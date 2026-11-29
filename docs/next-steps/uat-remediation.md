@@ -32,6 +32,7 @@
 - **Runtime / developer-workflow drift (P1):** R3.
 - **Manual browser verification gaps (P2):** R4.
 - **Optional visualizer follow-ups (P3):** R5 (see below).
+- **Browser walkthrough findings (2026-11-28):** R6 to R13.
 
 ## Tracker
 
@@ -40,8 +41,16 @@
 | R1 | web-app-uat.md (order detail) | `/orders/:id` returns 500 | Cannot view an order; checkout confirmation + status management unreachable | Next 15 async-params (`use(params)`) on a Next 14 app | Use Next 14 plain `params` (`params.orderId`, drop `use`) | `apps/web/app/orders/[orderId]/page.tsx` | XS (≈0.5h) | High | Low | curl `/orders/ord_demo` → 200; manual render; `pnpm typecheck`/`build` | done |
 | R2 | web-app-uat.md (invalid order) | `/orders/<bad-id>` returns 500 | No graceful not-found; looks broken | Same as R1 (crash before fetch) | Fixed by R1; BFF 404 → existing `PageErrorState` | same as R1 | — (folded into R1) | High | Low | curl `/orders/does-not-exist` → 200 with not-found UI | done |
 | R3 | current-findings.md (runtime drift) | `pnpm pg:up full` fails: `unknown flag: --profile` | Documented dev workflow broken on some Compose versions | `--profile` placed after `up` subcommand | Pass profiles via `compose(args, { profiles })` (global flag) | `scripts/playground.mjs` | XS (≈0.5h) | High | Low | `pnpm pg:up full` starts web+viz; no flag error | done |
-| R4 | web-app-uat.md (SKIP rows) | Browser-only UX not verified | Visual confidence gap, not a known break | No browser automation in UAT run | Manual browser pass (now unblocked by R1) or wire a browser tool | n/a (manual) | M (≈half-day manual) | Medium | Low | Human walkthrough per web-app-uat.md §nav/cart/3D | pending |
+| R4 | web-app-uat.md (SKIP rows) | Browser-only UX not verified | Visual confidence gap, not a known break | No browser automation in UAT run | Manual browser pass (now unblocked by R1) or wire a browser tool | n/a (manual) | M (≈half-day manual) | Medium | Low | Human walkthrough per web-app-uat.md §nav/cart/3D | done: [2026-11-28 run](../uat/web-app-uat-run-2026-11-28.md) |
 | R5 | current-findings.md (visualizer) | 3D scene did not reflect live domain state without manual reload | Visualizer felt frozen after web-app mutations | Embedded viz was pull-once with manual reload; no auto-poll | Interval polling (2 s) with in-flight guard, hidden-tab pause, reload resets timer | `apps/visualizer-3d/public/scene.js`, `index.html`, `README.md` | S | High | Low | Mutate domain → scene updates ≤2 s; smoke; zero anchors | done |
+| R6 | 2026-11-28 run, 08-4 | All orders renders every order (14,379 rows) | The page blocks for 47 s on a database that perf runs have filled | The BFF keeps every order in memory and `GET /orders` returns all of them; the list renders every row | Page `GET /orders` and the list | `apps/bff/src/modules/orders/orders.service.ts`, `apps/web/src/components/sections/OrdersSection.tsx`, `tests/e2e/fixtures/commerce-api.ts` | M | High | Medium: response shape changes | All orders opens in under 1 s with 14,000 orders; smoke; e2e | pending |
+| R7 | 2026-11-28 run, 13-3 | `/visualization` and every SSE frame carry 4.8 MB | Each cart or order change sends 4.8 MB to every open visualizer | The legacy `items[]` is built from every order; no client reads it | Remove `items[]`; point the smoke check at `scene` | `apps/bff/src/modules/visualization/visualization.service.ts`, `visualization.types.ts`, `scripts/pg/smoke.py` | S | High | Low | SSE frame under 10 KB; smoke passes | pending |
+| R8 | 2026-11-28 run, 01-6, 07-3, 08-3 | Native button and fieldset styles leak through | The wordmark and the order rows are unreadable; controls show raw borders | `globals.css` resets margin and padding only | Reset `button` and `fieldset` background, border, color, and font | `apps/web/app/globals.css` | XS | High | Low: recheck every button | Screenshots of the header, checkout, and order list | pending |
+| R9 | 2026-11-28 run, extra-1 | The catalog is 0 px wide at 390 px | The product cannot be reached on a phone | Not traced | A narrow-viewport layout for the stage | `apps/web/app/page.tsx`, `apps/web/app/globals.css` | S to M | Medium | Low | Screenshot at 390 x 844 shows the catalog and Add | pending |
+| R10 | 2026-11-28 run, 10-3 | Demo scenarios do not show | Loading, Empty State, API Error, and Cart Filled cannot be explored | The scenario is module state and the SWR cache is not revalidated | Revalidate SWR keys when the scenario changes | `apps/web/src/lib/api/mock-data.ts`, `apps/web/src/components/sections/DevSection.tsx` | S | High | Low | Each scenario is visible right after it is picked | pending |
+| R11 | 2026-11-28 run, 12-2 | Cart - Add Item posts a retired product ID | The API card cannot add the only product | The initial state is `prod_espresso_001` | Default to the first loaded product | `apps/web/src/components/sections/DevSection.tsx` | XS | High | Low | `POST /cart/items` from the card returns 201 | pending |
+| R12 | 2026-11-28 run, 09-2, 01-7, 03-3 | Small UI defects | Browse Products is bare text and leaves the drawer open; "Sign in" wraps; wrong plurals | `.btn` is undefined; `EmptyState` drops `onClick` on links; naive plurals | Style the action and call `onClick`; fix the plurals and the label width | `apps/web/src/components/system/EmptyState.tsx`, `apps/web/app/globals.css`, catalog and header components | S | High | Low | Screenshots | pending |
+| R13 | 2026-11-28 run, drift register | The UAT plan describes an earlier product | The next run reports the same 13 drifts | The plan predates the one-product catalog, the one-line cart, the rail layout, and the cup scene | Rewrite WEB-UAT-01 to WEB-UAT-14 | `docs/uat/web-app-uat.md` | S | High | Low | The next run reports no plan drift | pending |
 
 ## Prioritized implementation order
 
@@ -49,6 +58,12 @@
 2. **R3** — P1, one-line routing change through an existing helper.
 3. **R5** — P3, owner-approved and done (visualizer interval polling).
 4. **R4** — P2, manual browser walkthrough (now possible because R1 is fixed).
+5. **R7**: the smallest change, and it removes 99.9% of every visualizer frame.
+6. **R8**: one CSS reset makes the wordmark and the order list readable.
+7. **R6**: page the orders list end to end.
+8. **R11, R10, R12**: small web fixes.
+9. **R9**: the phone layout.
+10. **R13**: rewrite the plan, then run it again.
 
 ## Approval gates
 
@@ -87,4 +102,12 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/orders/does-not-exi
   `polling…`/`live`/`error`/`offline`). All 5 next-steps anchors removed; the
   `/visualization` contract is unchanged.
 - R4 (manual browser pass) remains open.
+
+## Validation results (2026-11-28, browser walkthrough)
+
+- R4: done. WEB-UAT-01 to WEB-UAT-14 ran in Chromium through Playwright:
+  19 passed, 11 failed, 13 drifted, 1 skipped. The
+  [run record](../uat/web-app-uat-run-2026-11-28.md) holds every result line
+  and the failure detail.
+- The failures are tracked as R6 to R12; the plan's drift as R13.
 
