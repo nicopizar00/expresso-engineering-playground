@@ -10,6 +10,7 @@
  */
 
 import { useState, useEffect } from "react";
+import { useSWRConfig } from "swr";
 import {
   Activity,
   Play,
@@ -177,15 +178,19 @@ function DemoGuidePanel({
 }) {
   const [isDemoMode, setIsDemoModeState] = useState(false);
   const [scenario, setScenarioState] = useState<MockScenario>("happy");
+  const { mutate: globalMutate } = useSWRConfig();
 
   useEffect(() => {
     setIsDemoModeState(getDemoModeStatus());
     setScenarioState(getMockScenario());
   }, []);
 
+  // The scenario is read on the next fetch, so drop every cached response
+  // and refetch: loading, empty, error, and cart scenarios show at once.
   function handleScenarioChange(newScenario: MockScenario) {
     setMockScenario(newScenario);
     setScenarioState(newScenario);
+    void globalMutate(() => true, undefined, { revalidate: true });
   }
 
   const scenarios: {
