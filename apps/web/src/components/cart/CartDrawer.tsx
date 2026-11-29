@@ -18,6 +18,25 @@ import { LoadingSpinner } from "@/components/system/LoadingSkeleton";
 import { formatMoney, CartItem as CartItemType } from "@/lib/api/expresso-api";
 import { useDialogA11y } from "@/lib/hooks/useDialogA11y";
 import { useSection } from "@/components/system/SectionProvider";
+import { revealWhenReady } from "@/lib/dom/reveal-when-ready";
+
+// Brings the Catalog section's checkout panel (`#checkout` in page.tsx)
+// into view and gives it focus. On a stacked strip the panel sits below
+// the catalog, so switching sections alone leaves it out of view. Starts a
+// frame late: closing the drawer returns focus to the cart button first
+// (useDialogA11y), and this has to run after that.
+function revealCheckout() {
+  requestAnimationFrame(() =>
+    revealWhenReady(
+      () => document.getElementById("checkout"),
+      (panel) => {
+        panel.scrollIntoView({ block: "nearest" });
+        panel.focus({ preventScroll: true });
+      },
+      requestAnimationFrame,
+    ),
+  );
+}
 
 interface CartDrawerProps {
   open: boolean;
@@ -133,17 +152,17 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                 {formattedTotal}
               </span>
             </div>
-            {/* Checkout is inline in the Catalog section's cart panel now —
-                there is no /checkout route to land on. Like every other
-                in-app navigation control, this is a setSection-driven
-                button rather than a real navigation, so it never drops the
-                current URL/query state; closing the drawer is what actually
-                reveals the already-rendered CartCheckoutPanel underneath. */}
+            {/* Checkout is inline in the Catalog section's cart panel; there
+                is no /checkout route to land on. Like every other in-app
+                navigation control, this is a setSection-driven button
+                rather than a real navigation, so it never drops the current
+                URL/query state. */}
             <button
               type="button"
               onClick={() => {
                 setSection("catalog");
                 onClose();
+                revealCheckout();
               }}
               className="flex items-center justify-center gap-2 w-full px-4 py-3 rounded-md text-sm font-medium transition-colors tone-primary"
             >

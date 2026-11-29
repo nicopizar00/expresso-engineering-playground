@@ -40,6 +40,10 @@ other route keeps today's rail layout untouched.
   No replacement responsive behavior is being designed for the stage layout
   — under roughly 1024px it will be visually tight and is an accepted
   limitation, not a bug to chase here.
+
+  > NOTE: superseded by the
+  > [UAT R9 stage narrow layout design](2026-11-29-uat-r9-stage-narrow-layout-design.md):
+  > the stage now has phone and tablet layouts.
 - **Catalog pagination/virtualization.** The public catalog is contractually
   capped at exactly one product today (CUP-001, enforced in
   `apps/bff/prisma/seed.ts` and `CartService`); the homepage e2e fixture

@@ -154,7 +154,12 @@ export default function HomeWorkspace() {
                 )}
               </section>
 
-              <aside className="home-stage-cart" aria-label="Cart and checkout">
+              <aside
+                id="checkout"
+                tabIndex={-1}
+                className="home-stage-cart"
+                aria-label="Cart and checkout"
+              >
                 <CartCheckoutPanel onOrderPlaced={handleOrderPlaced} />
               </aside>
             </>

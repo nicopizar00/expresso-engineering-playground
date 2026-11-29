@@ -1091,25 +1091,22 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
-/* Home stage — the 3D visualizer is a persistent right-hand rail       */
-/* beside whichever section is active (Catalog, Orders, Performance,   */
-/* API Debug — see apps/web/app/page.tsx's section switch). Fixed       */
-/* viewport: no page-level scrolling, ever. Non-catalog sections scroll */
-/* internally in the strip; the stage itself never does. Because the   */
-/* visualizer is its own column instead of a row above the strip, its  */
-/* size no longer depends on the strip's content height — there is no  */
-/* row-track-collapse case here to guard against (contrast the old     */
-/* top-stage layout, which needed a `:has(.home-stage-strip--full)`    */
-/* override to stop tall sections from squeezing the visualizer).      */
+/* Home stage: the 3D visualizer sits beside whichever section is      */
+/* active (Catalog, Orders, Performance, API Debug; see                */
+/* apps/web/app/page.tsx's section switch). Fixed viewport: the page   */
+/* never scrolls; content that does not fit scrolls inside the strip.  */
+/* The scene stays on screen when Add is pressed, at every width.      */
 /*                                                                      */
-/* Flexbox, not grid, for this outer split: this design targets desktop */
-/* only (no media queries for .home-stage*, see the homepage-stage      */
-/* spec's Non-goals), but the rail still needs `flex-shrink` below its  */
-/* 420px basis rather than a hard grid track — a fixed grid column      */
-/* forces the sibling `1fr` track to zero width once viewport width     */
-/* drops under ~420px+gap+padding, which hides the strip's content      */
-/* entirely (not just "tight"). Shrinking both sides together keeps     */
-/* content visible, if cramped, at narrow widths with zero added rules. */
+/* Three layouts, by viewport width (the narrow-layout rules follow     */
+/* .home-stage-cart below):                                             */
+/*   1200 px and up: rail beside a two-column strip (catalog | cart).   */
+/*   768 to 1199 px: rail beside a one-column strip (catalog, then      */
+/*     cart), scrolling as one area.                                    */
+/*   below 768 px: the scene is a band on top, the strip fills the rest.*/
+/* At 768 px and up the rail is a fixed 420 px, so the strip width is   */
+/* the viewport width minus 468 px; 1200 px is where the strip reaches  */
+/* about 720 px, enough for a 280 px card beside the 380 px cart.       */
+/* Design: docs/superpowers/specs/2026-11-29-uat-r9-stage-narrow-layout-design.md */
 /* ------------------------------------------------------------------ */
 
 .home-stage {
@@ -1137,12 +1134,10 @@ body {
   flex: 1 1 0;
   min-height: 0;
   /* A real floor, not 0: with flex-basis 0, a min-width of 0 lets this
-     item collapse to nothing under pressure instead of shrinking — the
-     420px rail (which has an actual basis to shrink from) would take
-     none of the deficit and this pane would take all of it. The floor
-     forces the rail to give way first, keeping the functional content
-     visible on narrow viewports even though the rail visually shrinks
-     toward zero — the accepted outcome for this desktop-first stage. */
+     item collapse to nothing under pressure while the 420px rail keeps
+     its basis. The floor makes the rail give way first. It no longer
+     binds in practice: below 768 px the stage rule stacks the rail above
+     the strip and resets this to 0. */
   min-width: 240px;
 }
 
@@ -1184,6 +1179,45 @@ body {
      hug content at the top instead of stretching (grid's default) into
      a tall mostly-empty box. */
   align-self: start;
+}
+
+/* Strip rule: below 1200 px the catalog strip is one column, catalog then
+   cart, and the strip is the single scroll area. Rows size to content
+   (`max-content`) so the catalog's `min-height: 0` cannot squeeze its row
+   and let it overlap the cart. Orders, Performance, and API already use a
+   one-column strip and scroll inside their own section. */
+@media (max-width: 1199.98px) {
+  .home-stage-strip:not(.home-stage-strip--full) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+  }
+
+  .home-stage-strip:not(.home-stage-strip--full) > .home-stage-catalog,
+  .home-stage-strip:not(.home-stage-strip--full) > .home-stage-cart {
+    overflow: visible;
+  }
+}
+
+/* Stage rule: below 768 px (the header's mobile breakpoint) the scene is a
+   band on top and the strip fills the rest. Landscape phones are wider
+   than this, so they keep the rail instead of a band about 136 px tall. */
+@media (max-width: 767.98px) {
+  .home-stage {
+    flex-direction: column;
+  }
+
+  .home-stage-viz {
+    order: -1;
+    flex: 0 0 35%;
+    min-height: 180px;
+  }
+
+  .home-stage-strip {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
 }
 
 /* A few additional utilities used by the home workspace and the inline cart. */
@@ -1236,6 +1270,8 @@ body {
 */
 .home-shell-root {
   height: 100vh;
+  /* Mobile browser toolbars shrink the visible area; dvh follows them. */
+  height: 100dvh;
   overflow: hidden;
 }
 

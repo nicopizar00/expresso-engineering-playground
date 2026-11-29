@@ -46,7 +46,7 @@
 | R6 | 2026-11-28 run, 08-4 | All orders renders every order (14,379 rows) | The page blocks for 47 s on a database that perf runs have filled | The BFF keeps every order in memory and `GET /orders` returns all of them; the list renders every row | Page `GET /orders` and the list | `apps/bff/src/modules/orders/orders.service.ts`, `apps/web/src/components/sections/OrdersSection.tsx`, `tests/e2e/fixtures/commerce-api.ts` | M | High | Medium: response shape changes | All orders opens in under 1 s with 14,000 orders; smoke; e2e | done |
 | R7 | 2026-11-28 run, 13-3 | `/visualization` and every SSE frame carry 4.8 MB | Each cart or order change sends 4.8 MB to every open visualizer | The legacy `items[]` is built from every order; no client reads it | Remove `items[]`; point the smoke check at `scene` | `apps/bff/src/modules/visualization/visualization.service.ts`, `visualization.types.ts`, `scripts/pg/smoke.py` | S | High | Low | SSE frame under 10 KB; smoke passes | done |
 | R8 | 2026-11-28 run, 01-6, 07-3, 08-3 | Native button and fieldset styles leak through | The wordmark and the order rows are unreadable; controls show raw borders | `globals.css` resets margin and padding only | Reset `button` and `fieldset` background, border, color, and font | `apps/web/app/globals.css` | XS | High | Low: recheck every button | Screenshots of the header, checkout, and order list | done |
-| R9 | 2026-11-28 run, extra-1 | The catalog is 0 px wide at 390 px | The product cannot be reached on a phone | Not traced | A narrow-viewport layout for the stage | `apps/web/app/page.tsx`, `apps/web/app/globals.css` | S to M | Medium | Low | Screenshot at 390 x 844 shows the catalog and Add | pending |
+| R9 | 2026-11-28 run, extra-1 | The catalog is 0 px wide at 390 px | The product cannot be reached on a phone | A fixed 380 px cart column and a 420 px scene rail leave the catalog only the remaining width (0 px up to 768 px wide, 168 px at 1024) | One-column strip below 1200 px; scene band on top below 768 px; Proceed to Checkout reveals the panel | `apps/web/app/globals.css`, `apps/web/app/page.tsx`, `apps/web/src/components/cart/CartDrawer.tsx` | M | High | Low | Screenshot at 390 x 844 shows the catalog and Add | done |
 | R10 | 2026-11-28 run, 10-3 | Demo scenarios do not show | Loading, Empty State, API Error, and Cart Filled cannot be explored | The scenario is module state and the SWR cache is not revalidated | Revalidate SWR keys when the scenario changes | `apps/web/src/lib/api/mock-data.ts`, `apps/web/src/components/sections/DevSection.tsx` | S | High | Low | Each scenario is visible right after it is picked | done |
 | R11 | 2026-11-28 run, 12-2 | Cart - Add Item posts a retired product ID | The API card cannot add the only product | The initial state is `prod_espresso_001` | Default to the first loaded product | `apps/web/src/components/sections/DevSection.tsx` | XS | High | Low | `POST /cart/items` from the card returns 201 | done |
 | R12 | 2026-11-28 run, 09-2, 01-7, 03-3 | Small UI defects | Browse Products is bare text and leaves the drawer open; "Sign in" wraps; wrong plurals | `.btn` is undefined; `EmptyState` drops `onClick` on links; naive plurals | Style the action and call `onClick`; fix the plurals and the label width | `apps/web/src/components/system/EmptyState.tsx`, `apps/web/app/globals.css`, catalog and header components | S | High | Low | Screenshots | done |
@@ -120,6 +120,21 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/orders/does-not-exi
   without Load more. Smoke passes 24 of 24, including a two-page walk.
 - Scaling work left out of R6 is tracked in
   [orders-scaling.md](orders-scaling.md).
+
+## Validation results (2026-11-29, R9 stage narrow layout)
+
+- R9: done. Follow-ups:
+  [stage narrow layout](stage-narrow-layout.md).
+- On the running stack at 390 x 844 the scene is a 362 x 263 px band on
+  top, the catalog is 354 px wide, Add sits at y 780 without scrolling, and
+  the page does not scroll. After Add, a canvas pixel sample of the band
+  goes from 11 to 27 distinct colors, and the cup is visible.
+- Catalog width at 320, 768, 1024, 1199, 1200, 1280, and 1440 px wide:
+  284, 306, 554, 729, 344, 424, and 584 px; no region overlaps another at
+  any of them, and 844 x 390 keeps the rail.
+- E2e: `tests/stage-narrow-layout.spec.ts` (6 viewports, the checkout
+  reveal from Orders and from Catalog, Orders, Performance, and API at
+  390 px), and the phone purchase and checkout specs, which run again.
 
 ## Validation results (2026-11-29, R10 to R12)
 
