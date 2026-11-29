@@ -209,3 +209,42 @@ test.describe("Proceed to Checkout on a phone", () => {
     });
   }
 });
+
+test.describe("other sections on a phone", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  for (const [name, testId] of [
+    ["Orders", "home-orders"],
+    ["Performance", "home-performance"],
+    ["API", "home-dev"],
+  ] as const) {
+    test(`${name} fits the width under the scene band`, async ({ page }) => {
+      await installMocks(page);
+      await page.goto("/");
+      await page.getByRole("button", { name: "Toggle menu" }).click();
+      await page
+        .getByRole("navigation", { name: "Mobile" })
+        .getByRole("button", { name })
+        .click();
+      const section = page.getByTestId(testId);
+      await expect(section).toBeVisible();
+
+      const size = await section.evaluate((el) => ({
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      }));
+      expect(
+        size.scrollWidth,
+        `${name} must not overflow sideways`,
+      ).toBeLessThanOrEqual(size.clientWidth + 1);
+      await expectNoHorizontalOverflow(page);
+      const scene = await box(page, 'section[aria-label="3D order counter"]');
+      const content = await section.boundingBox();
+      expect(scene.y + scene.height).toBeLessThanOrEqual(content!.y + 1);
+    });
+  }
+});

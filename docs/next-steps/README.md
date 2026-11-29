@@ -11,8 +11,8 @@ git grep -n "TODO(next-steps/"
 ## Open threads (priority order)
 
 1. **[UAT remediation](uat-remediation.md)**: R6 to R12 from the
-   2026-11-28 browser walkthrough are done; remaining: the phone layout (R9)
-   and rewriting the UAT plan (R13).
+   2026-11-28 browser walkthrough are done; remaining: rewriting the UAT
+   plan (R13).
 2. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.
@@ -39,6 +39,9 @@ git grep -n "TODO(next-steps/"
 10. **[Orders scaling](orders-scaling.md)**: every orders list is bounded;
     the BFF's in-memory order cache and the load-test orders that fill it are
     not.
+11. **[Stage narrow layout](stage-narrow-layout.md)**: the homepage fits
+    phones and tablets; remaining: checkout in the cart drawer on phones,
+    camera framing for the band, and scene cost on low-end phones.
 
 ## Done
 
