@@ -165,3 +165,47 @@ for (const c of cases) {
     });
   });
 }
+
+test.describe("Proceed to Checkout on a phone", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  // From Orders the panel mounts again after the switch; from Catalog it is
+  // already mounted, and the drawer hands focus back to the cart button as
+  // it closes, so the reveal has to run after that.
+  for (const from of ["Orders", "Catalog"] as const) {
+    test(`from ${from}, brings Place Order into view and focuses the checkout panel`, async ({
+      page,
+    }) => {
+      await installMocks(page);
+      await page.goto("/");
+      await page
+        .getByRole("button", { name: "Add Classic Espresso to cart" })
+        .click();
+
+      if (from === "Orders") {
+        await page.getByRole("button", { name: "Toggle menu" }).click();
+        await page
+          .getByRole("navigation", { name: "Mobile" })
+          .getByRole("button", { name: "Orders" })
+          .click();
+        await expect(page.getByTestId("home-orders")).toBeVisible();
+      }
+
+      await page
+        .getByRole("button", { name: /Shopping cart with 1 items?/ })
+        .click();
+      const drawer = page.getByRole("dialog", { name: "Cart" });
+      await drawer.getByRole("button", { name: "Proceed to Checkout" }).click();
+
+      await expect(drawer).toBeHidden();
+      await expect(page.locator("#checkout")).toBeFocused();
+      await expect(
+        page.getByRole("button", { name: "Place Order" }),
+      ).toBeInViewport();
+    });
+  }
+});
