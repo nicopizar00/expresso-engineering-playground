@@ -88,6 +88,8 @@ export class OrdersService implements OnModuleInit {
     private readonly coolDownMs: number = DEFAULT_COOL_DOWN_SECONDS * 1000,
   ) {}
 
+  // TODO(next-steps/orders-scaling): loads every order at startup and keeps
+  // them all in memory; the cache grows with every load run.
   async onModuleInit() {
     const rows = await this.prisma.order.findMany({
       include: { lines: true },
@@ -213,6 +215,7 @@ export class OrdersService implements OnModuleInit {
       .map((o) => this.withTemperature(o, now));
   }
 
+  // TODO(next-steps/orders-scaling): linear scan; a map by orderId fixes it.
   get(orderId: string): Order {
     const order = this.cache.find((o) => o.orderId === orderId);
     if (!order) {

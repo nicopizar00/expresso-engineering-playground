@@ -132,6 +132,8 @@ export class VisualizationService {
     } catch {
       allOrders = [];
     }
+    // TODO(next-steps/orders-scaling): sorts every order on every frame, by
+    // updatedAt, so it cannot reuse the cache's placedAt order.
     const sortedOrders = [...allOrders].sort(
       (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
     );

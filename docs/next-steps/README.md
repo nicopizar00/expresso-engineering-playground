@@ -10,10 +10,10 @@ git grep -n "TODO(next-steps/"
 
 ## Open threads (priority order)
 
-1. **[UAT remediation](uat-remediation.md)**: the browser walkthrough ran on
-   2026-11-28: 11 failures and the plan's drift, tracked as R6 to R13, led
-   by an All orders list that blocks the page for 47 s and a 4.8 MB
-   visualizer frame.
+1. **[UAT remediation](uat-remediation.md)**: the 2026-11-28 browser
+   walkthrough's paging, payload, and readability fixes (R6 to R8) are done;
+   remaining: the phone layout, Demo Mode scenarios, the API card's product
+   ID, small UI defects, and rewriting the UAT plan (R9 to R13).
 2. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.
@@ -37,6 +37,9 @@ git grep -n "TODO(next-steps/"
    baselines for Punch jobs, verified locally, on minikube, and from the
    GitHub forms; remaining: the Punch menu load builder check, which needs a
    TTY.
+10. **[Orders scaling](orders-scaling.md)**: every orders list is bounded;
+    the BFF's in-memory order cache and the load-test orders that fill it are
+    not.
 
 ## Done
 
