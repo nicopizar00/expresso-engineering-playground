@@ -10,10 +10,9 @@ git grep -n "TODO(next-steps/"
 
 ## Open threads (priority order)
 
-1. **[UAT remediation](uat-remediation.md)**: the 2026-11-28 browser
-   walkthrough's paging, payload, and readability fixes (R6 to R8) are done;
-   remaining: the phone layout, Demo Mode scenarios, the API card's product
-   ID, small UI defects, and rewriting the UAT plan (R9 to R13).
+1. **[UAT remediation](uat-remediation.md)**: R6 to R12 from the
+   2026-11-28 browser walkthrough are done; remaining: the phone layout (R9)
+   and rewriting the UAT plan (R13).
 2. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.

@@ -19,6 +19,7 @@ import { HotCoffeeBanner } from "@/components/sections/HotCoffeeBanner";
 import { HOT_STATUS_KEY } from "@/lib/hot-status/use-hot-status";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useSection } from "@/components/system/SectionProvider";
+import { countLabel } from "@/lib/format/count-label";
 import { Sparkles } from "lucide-react";
 
 async function fetchProducts(): Promise<ProductsResponse> {
@@ -127,7 +128,7 @@ export default function HomeWorkspace() {
                         className="h-3 w-3"
                         style={{ color: "var(--primary)" }}
                       />
-                      {productCount} products
+                      {countLabel(productCount, "product")}
                     </span>
                   )}
                 </header>

@@ -79,6 +79,15 @@ const variantConfig: Record<
   },
 };
 
+// Primary-button look; the link form also runs onClick (the cart drawer
+// closes itself through it).
+const ACTION_CLASS =
+  "inline-flex items-center px-4 py-2 rounded-md text-sm font-medium min-h-[32px] transition-colors";
+const ACTION_STYLE = {
+  backgroundColor: "var(--primary)",
+  color: "var(--primary-foreground)",
+};
+
 export function EmptyState({
   variant = "generic",
   title,
@@ -110,11 +119,21 @@ export function EmptyState({
 
       {action &&
         (action.href ? (
-          <Link href={action.href} className="btn btn-primary">
+          <Link
+            href={action.href}
+            onClick={action.onClick}
+            className={ACTION_CLASS}
+            style={ACTION_STYLE}
+          >
             {action.label}
           </Link>
         ) : (
-          <button onClick={action.onClick} className="btn btn-primary">
+          <button
+            type="button"
+            onClick={action.onClick}
+            className={ACTION_CLASS}
+            style={ACTION_STYLE}
+          >
             {action.label}
           </button>
         ))}

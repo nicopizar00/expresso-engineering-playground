@@ -95,7 +95,7 @@ test.describe("homepage workspace - desktop", () => {
       .click();
 
     await expect(cartPanel.getByText(productUnderTest.name)).toBeVisible();
-    await expect(cartPanel).toContainText("1 items");
+    await expect(cartPanel).toContainText("1 item");
     await expect(cartPanel).toContainText("USD");
 
     // Header cart badge also reflects the change.

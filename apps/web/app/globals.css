@@ -1285,3 +1285,22 @@ body {
     animation: none;
   }
 }
+
+/* Responsive utilities the header controls use. Kept last so they override
+   the base width, height, and padding utilities at 640px and up. */
+@media (min-width: 640px) {
+  .sm\:w-auto {
+    width: auto;
+  }
+  .sm\:h-auto {
+    height: auto;
+  }
+  .sm\:px-2\.5 {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+  }
+  .sm\:py-1\.5 {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+}

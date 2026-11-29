@@ -40,6 +40,10 @@ const categoryColors: Record<FilterCategory, string> = {
 
 export function ProductCatalogGrid({ products }: ProductCatalogGridProps) {
   const [filter, setFilter] = useState<FilterCategory>("all");
+  // "food", "accessories": the filter's own label, not a naive plural.
+  const filterNoun = (
+    categoryFilters.find((f) => f.value === filter)?.label ?? "products"
+  ).toLowerCase();
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
     null,
   );
@@ -107,12 +111,12 @@ export function ProductCatalogGrid({ products }: ProductCatalogGridProps) {
           title={
             filter === "all"
               ? "No products available"
-              : `No ${filter}s available`
+              : `No ${filterNoun} available`
           }
           description={
             filter === "all"
               ? "The catalog is empty. Products will appear here once they are added."
-              : `There are no ${filter}s in the catalog right now.`
+              : `There are no ${filterNoun} in the catalog right now.`
           }
           action={
             filter !== "all"

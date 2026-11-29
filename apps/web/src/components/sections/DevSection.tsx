@@ -10,7 +10,7 @@
  */
 
 import { useState, useEffect } from "react";
-import { useSWRConfig } from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { productToAdd } from "@/lib/api/product-to-add";
 import {
   Activity,
@@ -748,9 +748,19 @@ function AddToCartCard({
   products: ReadonlyArray<Product> | null;
 }) {
   const { result, loading, call } = useApiCall();
+  // The catalog the page already loaded (SWR key "products"), so the select
+  // has options before anyone clicks GET /products.
+  const { data: catalog } = useSWR(
+    "products",
+    () => expressoApi.getProducts(),
+    {
+      revalidateOnFocus: false,
+    },
+  );
+  const options = products ?? catalog?.items ?? null;
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const selectedProductId = productToAdd(productId, products);
+  const selectedProductId = productToAdd(productId, options);
 
   return (
     <Card title="Cart - Add Item">
@@ -762,7 +772,7 @@ function AddToCartCard({
           >
             Product
           </label>
-          {products && products.length > 0 ? (
+          {options && options.length > 0 ? (
             <select
               value={selectedProductId}
               onChange={(e) => setProductId(e.target.value)}
@@ -773,7 +783,7 @@ function AddToCartCard({
                 color: "var(--foreground)",
               }}
             >
-              {products.map((p) => (
+              {options.map((p) => (
                 <option key={p.productId} value={p.productId}>
                   {p.name}
                 </option>
