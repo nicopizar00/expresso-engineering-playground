@@ -59,38 +59,6 @@ export interface VisualizationScene {
   readonly latestActivityAt: number;
 }
 
-// ---------------------------------------------------------------------------
-// Legacy item shape — kept as a back-compat surface during transition.
-// Consumers should migrate to `scene` above; this block is scheduled for
-// removal once smoke / k6 / scene.js no longer read it.
-// ---------------------------------------------------------------------------
-
-/** @deprecated — representation belongs in the visualizer. Read `scene` instead. */
-type VisualizationItemType = "cube" | "sphere" | "marker";
-
-// A hint, not a guarantee. The visualizer is free to clamp / re-map these
-// to its own scene scale and layout. Axes use the Three.js convention:
-// x right, y up, z toward viewer. Units are scene-relative (~1 = 1 metre
-// in the default room).
-export interface PositionHint {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-}
-
-/** @deprecated — read the typed entries on `scene` instead. */
-export interface VisualizationItem {
-  readonly id: string;
-  readonly label: string;
-  readonly type: VisualizationItemType;
-  readonly value: number;
-  readonly status: VisualizationItemStatus;
-  readonly positionHint: PositionHint;
-  readonly metadata: Readonly<Record<string, string | number>>;
-}
-
 export interface VisualizationDataResponse {
-  /** @deprecated — read `scene` instead. Removed once consumers have migrated. */
-  readonly items: ReadonlyArray<VisualizationItem>;
   readonly scene: VisualizationScene;
 }

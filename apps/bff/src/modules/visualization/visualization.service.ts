@@ -8,12 +8,10 @@ import { OrdersService } from "../orders/orders.service";
 import type { Order } from "../orders/orders.types";
 import type {
   OrderAggregates,
-  PositionHint,
   SceneCart,
   SceneOrder,
   SceneProduct,
   VisualizationDataResponse,
-  VisualizationItem,
   VisualizationItemStatus,
   VisualizationScene,
 } from "./visualization.types";
@@ -27,98 +25,11 @@ function emptyTemperatureCounts(): Record<OrderTemperature, number> {
   return { hot: 0, cold: 0 };
 }
 
-// `metadata` is Readonly<Record<string, string | number>>, so AssetConfig
-// rides as a JSON string and the GLB ref is split into two string fields.
-// Legacy `items[]` path only — the new `scene` payload carries typed objects.
-function assetMetadata(
-  config: AssetParams | null,
-  model: AssetModelRef | null,
-): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
-  if (config) out.assetConfig = JSON.stringify(config);
-  if (model) {
-    out.assetUrl = model.assetUrl;
-    out.assetFormat = model.assetFormat;
-  }
-  return out;
-}
-
-// Layout: two non-overlapping sectors within the 6×6 room.
-//   Products (cubes)  — back-left quadrant,  x ∈ [-2.2, 0.6],  z ∈ [-2.2, 0.6]
-//   Orders  (spheres) — right strip,          x ∈ [ 1.4, 2.3],  z ∈ [-2.0, …]
-// All values stay within the clamp range the frontend applies (±2.5).
-
-function productPosition(index: number): PositionHint {
-  return {
-    x: -2.2 + (index % 3) * 1.4,
-    y: 0.35,
-    z: -2.2 + Math.floor(index / 3) * 1.4,
-  };
-}
-
-function orderPosition(index: number): PositionHint {
-  return {
-    x: 1.4 + (index % 2) * 0.9,
-    y: 0.5,
-    z: -2.0 + Math.floor(index / 2) * 1.5,
-  };
-}
-
 // A hot order is a fresh, live event; a cold one is settled history.
 function orderVizStatus(
   temperature: OrderTemperature,
 ): VisualizationItemStatus {
   return temperature === "hot" ? "ok" : "idle";
-}
-
-// `updatedAt` is epoch ms. The visualizer compares these across items to pick
-// the "latest user action" hero. Products use 0 so the catalogue can never
-// outrank an order event for the spotlight.
-function fromProduct(
-  product: Product,
-  index: number,
-  config: AssetParams | null,
-  model: AssetModelRef | null,
-): VisualizationItem {
-  return {
-    id: `viz_product_${product.productId}`,
-    label: product.name,
-    type: "cube",
-    value: product.price.amountMinor,
-    status: "ok",
-    positionHint: productPosition(index),
-    metadata: {
-      category: product.category,
-      price: product.price.amountMinor,
-      currency: product.price.currency,
-      source: "catalog",
-      updatedAt: 0,
-      ...assetMetadata(config, model),
-    },
-  };
-}
-
-function fromOrder(order: Order, index: number): VisualizationItem {
-  const updatedAtEpoch = Date.parse(order.updatedAt);
-  const customerDisplay = order.customerName ?? "(no name)";
-  return {
-    id: `viz_order_${order.orderId}`,
-    label: `${order.orderId} · ${customerDisplay}`,
-    type: "sphere",
-    value: order.total.amountMinor,
-    status: orderVizStatus(order.temperature),
-    positionHint: orderPosition(index),
-    metadata: {
-      temperature: order.temperature,
-      customerName: customerDisplay,
-      lineCount: order.lines.length,
-      total: order.total.amountMinor,
-      currency: order.total.currency,
-      placedAt: order.placedAt,
-      source: "orders",
-      updatedAt: Number.isFinite(updatedAtEpoch) ? updatedAtEpoch : 0,
-    },
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -188,40 +99,11 @@ export class VisualizationService {
   ) {}
 
   list(): VisualizationDataResponse {
-    return {
-      items: [...this.catalogItems(), ...this.orderItems()],
-      scene: this.buildScene(),
-    };
+    return { scene: this.buildScene() };
   }
 
-  private catalogItems(): VisualizationItem[] {
-    try {
-      return this.catalog
-        .list()
-        .items.map((product, index) =>
-          fromProduct(
-            product,
-            index,
-            this.assets.getConfig(product.category),
-            this.assets.getPrimaryModel(product.category),
-          ),
-        );
-    } catch {
-      return [];
-    }
-  }
-
-  private orderItems(): VisualizationItem[] {
-    try {
-      return this.orders.listAll().map(fromOrder);
-    } catch {
-      return [];
-    }
-  }
-
-  // EOC-2 — typed semantic scene. Partial-failure rules match the legacy
-  // catalogItems/orderItems blocks: each source is independent; a thrown
-  // read from one source leaves the other intact.
+  // EOC-2 typed semantic scene. Each source is independent: a thrown read
+  // from one source leaves the other intact.
   //
   // `scene.cart` is always null. The cart became session-scoped (cart/
   // session evolution) and this poll/SSE-driven service has no request

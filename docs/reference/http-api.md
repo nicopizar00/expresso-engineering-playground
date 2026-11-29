@@ -270,7 +270,7 @@ Returns HTTP 200 with `{ "user": ... }`. A missing, invalid, or expired sign-in 
 
 ### `GET /visualization`
 
-Returns a snapshot with a typed `scene` and a compatibility `items` array. Consumers should use `scene`; the compatibility fields remain in the response.
+Returns `{ "scene": ... }`, a typed snapshot of catalog products, recent orders, and order aggregates.
 
 | Scene field                              | Type                                                  | Usage                                                  |
 | ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
@@ -298,21 +298,7 @@ Returns a snapshot with a typed `scene` and a compatibility `items` array. Consu
 | `cart`                                   | currently always `null`                               | No request-specific cart is included in this snapshot. |
 | `latestActivityAt`                       | epoch milliseconds                                    | Compare the most recent order activity.                |
 
-The compatibility `items` array contains every product and order, without the scene's recent-order limit. Failed catalog and order reads become empty collections independently. The route does not expose those failures as error responses.
-
-| Compatibility item field | Type                                     | Usage                                               |
-| ------------------------ | ---------------------------------------- | --------------------------------------------------- |
-| `id`                     | string                                   | Identify the visualization item.                    |
-| `label`                  | string                                   | Display its label.                                  |
-| `type`                   | `"cube"`, `"sphere"`, or `"marker"`      | Select a compatibility representation.              |
-| `value`                  | number                                   | Read the item's numeric value.                      |
-| `status`                 | `"ok"`, `"warn"`, `"error"`, or `"idle"` | Represent item state.                               |
-| `positionHint.x`         | number                                   | Read the suggested horizontal position.             |
-| `positionHint.y`         | number                                   | Read the suggested vertical position.               |
-| `positionHint.z`         | number                                   | Read the suggested depth position.                  |
-| `metadata`               | map of string or number values           | Read the product or order metadata described below. |
-
-Product metadata has `category`, `price` (minor units), `currency`, `source: "catalog"`, and `updatedAt: 0`. Optional `assetConfig` is a JSON string; optional model fields are `assetUrl` and `assetFormat`. Order metadata has `temperature`, `customerName` (or `"(no name)"`), `lineCount`, `total` (minor units), `currency`, `placedAt`, `source: "orders"`, and `updatedAt` in epoch milliseconds.
+Failed catalog and order reads become empty collections independently. The route does not expose those failures as error responses.
 
 Every Money object has integer `amountMinor` and string `currency` fields. Use currency to interpret the amount.
 

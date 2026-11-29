@@ -3,8 +3,6 @@ import type { Product } from "../catalog/catalog.types";
 import type { Order } from "../orders/orders.types";
 import { VisualizationService } from "./visualization.service";
 
-const VALID_TYPES = new Set(["cube", "sphere", "marker"]);
-const VALID_STATUSES = new Set(["ok", "warn", "error", "idle"]);
 const VALID_TEMPERATURES = new Set(["hot", "cold"]);
 
 const PRODUCTS: Product[] = [
@@ -83,136 +81,10 @@ function makeSvc({
 }
 
 describe("VisualizationService", () => {
-  describe("legacy items[]", () => {
-    it("returns items from catalog and orders", () => {
-      const { items } = makeSvc().list();
-      // 2 products + 1 order
-      expect(items.length).toBe(3);
-    });
-
-    it("every item conforms to the VisualizationItem DTO shape", () => {
-      const { items } = makeSvc().list();
-      for (const item of items) {
-        expect(typeof item.id).toBe("string");
-        expect(item.id.length).toBeGreaterThan(0);
-        expect(typeof item.label).toBe("string");
-        expect(item.label.length).toBeGreaterThan(0);
-        expect(VALID_TYPES.has(item.type)).toBe(true);
-        expect(typeof item.value).toBe("number");
-        expect(Number.isFinite(item.value)).toBe(true);
-        expect(VALID_STATUSES.has(item.status)).toBe(true);
-        expect(Number.isFinite(item.positionHint.x)).toBe(true);
-        expect(Number.isFinite(item.positionHint.y)).toBe(true);
-        expect(Number.isFinite(item.positionHint.z)).toBe(true);
-        expect(typeof item.metadata).toBe("object");
-      }
-    });
-
-    it("product items are cubes", () => {
-      const { items } = makeSvc().list();
-      const productItems = items.filter((i) => i.id.startsWith("viz_product_"));
-      expect(productItems).toHaveLength(2);
-      expect(productItems.every((i) => i.type === "cube")).toBe(true);
-    });
-
-    it("products always report ok", () => {
-      const { items } = makeSvc().list();
-      const espresso = items.find((i) => i.id === "viz_product_prod_espresso");
-      const backpack = items.find((i) => i.id === "viz_product_prod_backpack");
-      expect(espresso?.status).toBe("ok");
-      expect(backpack?.status).toBe("ok");
-    });
-
-    it("order items are spheres tinted ok while hot", () => {
-      const { items } = makeSvc().list();
-      const orderItem = items.find((i) => i.id === "viz_order_ord_demo");
-      expect(orderItem?.type).toBe("sphere");
-      expect(orderItem?.status).toBe("ok"); // hot → ok
-      expect(orderItem?.metadata.temperature).toBe("hot");
-    });
-
-    it("cold order maps to idle status", () => {
-      const cold: Order = { ...ORDERS[0], temperature: "cold" };
-      const { items } = makeSvc({ orders: [cold] }).list();
-      expect(items.find((i) => i.id === "viz_order_ord_demo")?.status).toBe(
-        "idle",
-      );
-    });
-
-    it("all positions are within room bounds", () => {
-      const { items } = makeSvc({
-        products: PRODUCTS.concat(...Array(5).fill(PRODUCTS[0])),
-      }).list();
-      for (const item of items) {
-        expect(item.positionHint.x).toBeGreaterThanOrEqual(-2.5);
-        expect(item.positionHint.x).toBeLessThanOrEqual(2.5);
-        expect(item.positionHint.z).toBeGreaterThanOrEqual(-2.5);
-        expect(item.positionHint.z).toBeLessThanOrEqual(2.5);
-        expect(item.positionHint.y).toBeGreaterThan(0);
-      }
-    });
-
-    it("output is deterministic across calls with the same inputs", () => {
-      const svc = makeSvc();
-      const first = svc.list();
-      const second = svc.list();
-      expect(second.items.map((i) => i.id)).toEqual(
-        first.items.map((i) => i.id),
-      );
-      expect(second.items.map((i) => i.positionHint)).toEqual(
-        first.items.map((i) => i.positionHint),
-      );
-    });
-
-    it("returns orders when catalog throws (partial failure)", () => {
-      const svc = makeSvc({
-        products: () => {
-          throw new Error("catalog down");
-        },
-      });
-      const { items } = svc.list();
-      expect(items.some((i) => i.id.startsWith("viz_order_"))).toBe(true);
-      expect(items.some((i) => i.id.startsWith("viz_product_"))).toBe(false);
-    });
-
-    it("returns catalog when orders throws (partial failure)", () => {
-      const svc = makeSvc({
-        orders: () => {
-          throw new Error("orders down");
-        },
-      });
-      const { items } = svc.list();
-      expect(items.some((i) => i.id.startsWith("viz_product_"))).toBe(true);
-      expect(items.some((i) => i.id.startsWith("viz_order_"))).toBe(false);
-    });
-
-    it("attaches assetConfig as a JSON string to drink products", () => {
-      const params = { bodyH: 0.36, texSize: 16 };
-      const { items } = makeSvc({ assetConfig: params }).list();
-      const espresso = items.find((i) => i.id === "viz_product_prod_espresso");
-      expect(espresso?.metadata.assetConfig).toBe(JSON.stringify(params));
-    });
-
-    it("attaches GLB assetUrl + assetFormat to drink products when a primary model exists", () => {
-      const { items } = makeSvc({
-        assetModel: { assetUrl: "/viz/models/cup.glb", assetFormat: "glb" },
-      }).list();
-      const espresso = items.find((i) => i.id === "viz_product_prod_espresso");
-      expect(espresso?.metadata.assetUrl).toBe("/viz/models/cup.glb");
-      expect(espresso?.metadata.assetFormat).toBe("glb");
-    });
-
-    it("omits asset metadata when no config or model is registered", () => {
-      const { items } = makeSvc().list();
-      const espresso = items.find((i) => i.id === "viz_product_prod_espresso");
-      expect(espresso?.metadata.assetConfig).toBeUndefined();
-      expect(espresso?.metadata.assetUrl).toBeUndefined();
-    });
-  });
-
   describe("scene (semantic contract)", () => {
-    it("returns a scene next to items[]", () => {
+    it("returns the scene and nothing else", () => {
       const response = makeSvc().list();
+      expect(Object.keys(response)).toEqual(["scene"]);
       expect(response.scene).toBeDefined();
       expect(response.scene.products).toBeInstanceOf(Array);
       expect(response.scene.recentOrders).toBeInstanceOf(Array);
