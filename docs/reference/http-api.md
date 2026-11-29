@@ -209,7 +209,7 @@ Returns the current status projection for an order, or 404 if its ID is unknown.
 
 ### `GET /me/orders`
 
-Returns `{ "items": [...], "latest": ... }` for the signed-in user. Without a valid sign-in session, it returns 401.
+Returns `{ "items": [...], "latest": ... }` for the signed-in user: at most the 100 newest orders placed for the user's username or email, newest first. Without a valid sign-in session, it returns 401.
 
 | Response field | Type                   | Usage                                                                                    |
 | -------------- | ---------------------- | ---------------------------------------------------------------------------------------- |

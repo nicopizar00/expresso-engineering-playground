@@ -31,6 +31,8 @@ import type {
 
 const tracer = trace.getTracer("orders.service");
 
+const ACCOUNT_ORDERS_MAX = 100;
+
 function ownerOf(row: DbOrder): StoredOrder["owner"] {
   if (row.ownerUsername) return { username: row.ownerUsername };
   if (row.ownerEmail) return { email: row.ownerEmail };
@@ -183,7 +185,8 @@ export class OrdersService implements OnModuleInit {
   }
 
   // Reads Postgres (not the cache) so orders placed for this username/email
-  // before the account existed are always found. Newest first.
+  // before the account existed are always found. Newest first, at most
+  // ACCOUNT_ORDERS_MAX; paging waits until an account holds more.
   async listForAccount(user: {
     username: string;
     email: string;
@@ -193,7 +196,8 @@ export class OrdersService implements OnModuleInit {
         OR: [{ ownerUsername: user.username }, { ownerEmail: user.email }],
       },
       include: { lines: true },
-      orderBy: { placedAt: "desc" },
+      orderBy: [{ placedAt: "desc" }, { orderId: "desc" }],
+      take: ACCOUNT_ORDERS_MAX,
     });
     const now = new Date();
     return rows.map((row) => this.withTemperature(toOrder(row), now));

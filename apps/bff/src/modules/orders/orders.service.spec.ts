@@ -266,6 +266,20 @@ describe("OrdersService", () => {
     });
   });
 
+  describe("listForAccount()", () => {
+    it("asks Postgres for at most the 100 newest of the account's orders", async () => {
+      await service.listForAccount({ username: "ana", email: "ana@x.test" });
+      expect(prisma.order.findMany).toHaveBeenLastCalledWith({
+        where: {
+          OR: [{ ownerUsername: "ana" }, { ownerEmail: "ana@x.test" }],
+        },
+        include: { lines: true },
+        orderBy: [{ placedAt: "desc" }, { orderId: "desc" }],
+        take: 100,
+      });
+    });
+  });
+
   describe("get()", () => {
     it("returns the order when found in cache", () => {
       expect(service.get("ord_demo").orderId).toBe("ord_demo");
@@ -693,7 +707,8 @@ describe("order owner", () => {
         OR: [{ ownerUsername: "ana" }, { ownerEmail: "ana@example.test" }],
       },
       include: { lines: true },
-      orderBy: { placedAt: "desc" },
+      orderBy: [{ placedAt: "desc" }, { orderId: "desc" }],
+      take: 100,
     });
     expect(items[0]).toMatchObject({
       orderId: "ord_009",
