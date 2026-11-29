@@ -11,6 +11,7 @@
 
 import { useState, useEffect } from "react";
 import { useSWRConfig } from "swr";
+import { productToAdd } from "@/lib/api/product-to-add";
 import {
   Activity,
   Play,
@@ -747,8 +748,9 @@ function AddToCartCard({
   products: ReadonlyArray<Product> | null;
 }) {
   const { result, loading, call } = useApiCall();
-  const [productId, setProductId] = useState("prod_espresso_001");
+  const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const selectedProductId = productToAdd(productId, products);
 
   return (
     <Card title="Cart - Add Item">
@@ -762,7 +764,7 @@ function AddToCartCard({
           </label>
           {products && products.length > 0 ? (
             <select
-              value={productId}
+              value={selectedProductId}
               onChange={(e) => setProductId(e.target.value)}
               className="w-full px-2 py-1.5 rounded text-xs border"
               style={{
@@ -781,7 +783,7 @@ function AddToCartCard({
             <input
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
-              placeholder="prod_espresso_001"
+              placeholder="prod_espresso"
               className="w-full px-2 py-1.5 rounded text-xs border"
               style={{
                 backgroundColor: "var(--background)",
@@ -815,7 +817,9 @@ function AddToCartCard({
       </div>
       <ActionButton
         onClick={() =>
-          call(() => expressoApi.addCartItem({ productId, quantity }))
+          call(() =>
+            expressoApi.addCartItem({ productId: selectedProductId, quantity }),
+          )
         }
         loading={loading}
       >
