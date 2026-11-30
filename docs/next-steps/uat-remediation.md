@@ -1,6 +1,6 @@
 # UAT Remediation
 
-> Source: manual UAT run captured in [`../uat/web-app-uat.md`](../uat/web-app-uat.md)
+> Source: manual UAT run captured in [`../uat/web-app-uat-run-2026-05-29.md`](../uat/web-app-uat-run-2026-05-29.md)
 > and the Codex findings doc (`docs/ai/codex/current-findings.md`, since removed).
 > Created 2026-05-29. Confirmed against the running stack and source.
 
@@ -33,6 +33,7 @@
 - **Manual browser verification gaps (P2):** R4.
 - **Optional visualizer follow-ups (P3):** R5 (see below).
 - **Browser walkthrough findings (2026-11-28):** R6 to R13.
+- **Plan rerun findings (2026-11-29):** R14 to R16.
 
 ## Tracker
 
@@ -50,7 +51,10 @@
 | R10 | 2026-11-28 run, 10-3 | Demo scenarios do not show | Loading, Empty State, API Error, and Cart Filled cannot be explored | The scenario is module state and the SWR cache is not revalidated | Revalidate SWR keys when the scenario changes | `apps/web/src/lib/api/mock-data.ts`, `apps/web/src/components/sections/DevSection.tsx` | S | High | Low | Each scenario is visible right after it is picked | done |
 | R11 | 2026-11-28 run, 12-2 | Cart - Add Item posts a retired product ID | The API card cannot add the only product | The initial state is `prod_espresso_001` | Default to the first loaded product | `apps/web/src/components/sections/DevSection.tsx` | XS | High | Low | `POST /cart/items` from the card returns 201 | done |
 | R12 | 2026-11-28 run, 09-2, 01-7, 03-3 | Small UI defects | Browse Products is bare text and leaves the drawer open; "Sign in" wraps; wrong plurals | `.btn` is undefined; `EmptyState` drops `onClick` on links; naive plurals | Style the action and call `onClick`; fix the plurals and the label width | `apps/web/src/components/system/EmptyState.tsx`, `apps/web/app/globals.css`, catalog and header components | S | High | Low | Screenshots | done |
-| R13 | 2026-11-28 run, drift register | The UAT plan describes an earlier product | The next run reports the same 13 drifts | The plan predates the one-product catalog, the one-line cart, the rail layout, and the cup scene | Rewrite WEB-UAT-01 to WEB-UAT-14 | `docs/uat/web-app-uat.md` | S | High | Low | The next run reports no plan drift | pending |
+| R13 | 2026-11-28 run, drift register | The UAT plan describes an earlier product | The next run reports the same 13 drifts | The plan predates the one-product catalog, the one-line cart, the rail layout, and the cup scene | Rewrite WEB-UAT-01 to WEB-UAT-14 | `docs/uat/web-app-uat.md` | M | High | Low | The next run reports no plan drift | done: [2026-11-29 run](../uat/web-app-uat-run-2026-11-29.md) |
+| R14 | R13 design, 2026-11-28 run 10-4 | Demo Mode data differs from the domain | Demo Mode shows 7 products in USD and a 3-line cart that the real product can never show | The fixture predates the one-product catalog and the one-cup cart | Align the fixture with the domain: one product in EUR, a one-line Cart Filled cart | `apps/web/src/lib/api/mock-data.ts`, tests that use the fixture | S | High | Low: tests rely on the 7 products | Demo Mode shows one product and a one-line cart | pending |
+| R15 | 2026-11-29 run, 14-3 | The embedded scene stops drawing falling cups after the BFF restarts | New orders show no falling cup on the homepage until the scene is reloaded | Not traced: the embedded scene reports `live (sse)` after the reconnect; the standalone page keeps drawing cups | Trace the embedded scene after a stream reconnect, then fix | `apps/visualizer-3d/public/`, `apps/web/src/components/visualizer/VisualizerEmbed.tsx` | S | Medium | Low | After a BFF restart, an order drops a cup in the embedded scene without Reload | pending |
+| R16 | 2026-11-29 run, 05-2, 09-4, 03-4, 04-3 | Small UI defects | A second Add says "Please try again" though retrying cannot work; the order lookup starts on a fixture ID that 404s; "There are no food"; "Shopping cart with 1 items" | One message for every add error; the card starts from `getSampleOrderId()`; fixed plural templates | Explain the one-cup rule or disable Add; start the lookup empty; fix the two plurals | `apps/web/src/components/catalog/ProductCard.tsx`, `apps/web/src/components/sections/DevSection.tsx`, `apps/web/src/components/catalog/ProductCatalogGrid.tsx`, `apps/web/src/components/system/AppShell.tsx` | S | High | Low | A rerun of 03, 04, 05, and 09 passes | pending |
 
 ## Prioritized implementation order
 
@@ -64,6 +68,8 @@
 8. **R11, R10, R12**: small web fixes.
 9. **R9**: the phone layout.
 10. **R13**: rewrite the plan, then run it again.
+11. **R15**: falling cups on the homepage after a BFF restart.
+12. **R16, R14**: small web fixes, then the Demo Mode fixture.
 
 ## Approval gates
 
@@ -148,3 +154,15 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/orders/does-not-exi
   a button; "Sign in" fits on one line (81 x 25 px at 1440 px); the copy
   reads "1 product", "1 item", "No food available", "No accessories
   available".
+
+## Validation results (2026-11-29, R13 plan rewrite)
+
+- R13: done. [`web-app-uat.md`](../uat/web-app-uat.md) covers WEB-UAT-01 to
+  WEB-UAT-16 for the current product, including sign-in and narrow screens;
+  the 2026-05-29 log moved to its own
+  [run record](../uat/web-app-uat-run-2026-05-29.md).
+- The [2026-11-29 run](../uat/web-app-uat-run-2026-11-29.md) of the
+  rewritten plan: 59 passed, 5 failed, 4 drifted. None of the 13 drifts of
+  the 2026-11-28 run came back; the four new ones were wording errors in the
+  rewrite, fixed in the same change. The failures are tracked as R15 and
+  R16; the Demo Mode fixture as R14.

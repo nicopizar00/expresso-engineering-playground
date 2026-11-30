@@ -1,40 +1,49 @@
-# UAT - Web App Value and Navigation
+# Web app UAT: value and navigation
 
 Manual user acceptance test for the mini-commerce web app as the single
-browser entry point.
+browser entry point at `http://localhost:3000`.
 
-This plan validates whether a real user can understand, navigate, and complete
-the commerce workflow from `http://localhost:3000`. It is manual UX coverage:
-human actions, clicks, typing, navigation, and browser observations. It is not
-a performance test and not an automated E2E suite.
+The plan checks whether a person can understand the app, move around it, and
+complete the commerce flow: browse the one product, select it, place the
+order, find the order, and watch the 3D scene react. It is manual coverage:
+clicks, typing, and what the browser shows. It is not a performance test and
+not the automated e2e suite (`tests/e2e`).
 
 ## Scope
 
-- Entry point: `http://localhost:3000`. There is exactly one route (`/`) —
-  every other surface below is a section switched client-side via header
-  nav buttons, not a separate URL. Checkout is inline in the Catalog
-  section's cart panel; there is no `/checkout` route. There is no footer.
-- Browser coverage: the single page at `/`, its four sections (Catalog,
-  Orders, Performance, API — the last was formerly `/dev`), and the
-  always-mounted visualizer stage above them.
+- One route, `/`. Catalog, Orders, Performance, and API are sections of that
+  page; a section switch changes the URL to `/?tab=<section>` without a full
+  page load. Checkout is the panel beside the catalog; there is no footer.
+- The 3D scene is always mounted beside the active section: a right-hand rail
+  on desktop, a band above the section below 768 px.
 - Same-origin service access from the web app: `/api/bff/*` and `/viz/*`.
-- Functional truths:
-  - Orders persist in PostgreSQL.
-  - Cart is in-memory and resets on BFF restart.
-  - The Performance section is mock-only and must not imply live telemetry.
-  - The visualizer reads `GET /visualization` and never remounts when
-    the active section changes.
-  - Contracts, telemetry, and k6 are outside this UAT.
+- Domain rules the plan relies on:
+  - The catalog holds one product, Cup of Coffee, at 1.80 EUR. The cart is
+    empty or holds one Cup of Coffee with quantity 1; once selected, the only
+    product action is Place Order
+    ([CUP-001](../specs/synchronized-single-cup-order-visualizer-and-live-rain.md#cup-001-strict-one-product-catalog)).
+  - Orders persist in PostgreSQL. The cart lives in BFF memory per browser
+    session and resets when the BFF restarts.
+  - An order is Hot for the cool-down window after it is placed, then Cold
+    ([order temperature](../next-steps/order-temperature.md)).
+  - The Performance section is simulated and must not imply live telemetry.
+  - Demo Mode reads a web-side fixture (7 products in USD, a 3-line Cart
+    Filled cart) that differs from the domain; aligning it is tracked in
+    [UAT remediation](../next-steps/uat-remediation.md).
+  - The scene reads `GET /visualization/events` and is never remounted by a
+    section switch.
+- Contracts, telemetry, and k6 are outside this plan.
 
-## Status Format
+## Status format
 
-Use the same reporting format as `docs/uat/walkthrough-uat.md`:
+Use the reporting format of [`walkthrough-uat.md`](walkthrough-uat.md), with
+`<case>-<check>` as the step ID (for example `05-2`):
 
 ```text
-[PASS]  step-N - <one-line summary>
-[FAIL]  step-N - expected <X>, got <Y>
-[DRIFT] step-N - <observation>
-[SKIP]  step-N - <reason>
+[PASS]  05-2 - <one-line summary>
+[FAIL]  05-2 - expected <X>, got <Y>
+[DRIFT] 05-2 - <observation>
+[SKIP]  05-2 - <reason>
 ```
 
 At the end of a run, print:
@@ -46,660 +55,464 @@ Runtime: <hh:mm:ss>
 
 Then include:
 
-- Drift register: every `[DRIFT]` line with a one-sentence recommendation.
-- Failure detail: every `[FAIL]` with exact command or browser action,
-  expected result, and actual result.
+- Failure detail: every `[FAIL]` with the browser action, the expected
+  result, the actual result, and the cause when it was traced.
+- Drift register: every `[DRIFT]` with a one-sentence recommendation.
+
+A `[DRIFT]` means this plan no longer describes the product. A product defect
+is a `[FAIL]`, even when the plan's wording predicted it.
+
+Record each run in its own file next to this plan, named
+`web-app-uat-run-<date>.md`, and add it to [Runs](#runs).
 
 ## Preconditions
 
-- Repo cloned and the runner's `$PWD` is the repo root.
+- The repo is cloned and the runner's working directory is the repo root.
 - Docker Desktop or Docker Engine is running.
-- Start the full stack:
+- Start the stack from freshly built images with a 30-second cool-down, so
+  the Hot to Cold flip happens during the run:
 
   ```bash
-  pnpm pg:up full
+  ORDER_COOL_DOWN_SECONDS=30 docker compose --profile web --profile viz -f infra/docker/compose.yaml up -d --build --wait bff web visualizer-3d
   ```
 
-  If the wrapper fails before all services are up, record the failure as
-  `[DRIFT]` and use the documented equivalent only to continue the UAT:
+  `./dev up full` reuses existing images; use it only when the images match
+  the commit under test.
+
+- Confirm the BFF smoke passes 24 of 24 checks:
 
   ```bash
-  docker compose --profile web --profile viz -f infra/docker/compose.yaml up -d --wait bff web visualizer-3d
+  ./dev smoke
   ```
 
-- Confirm the BFF smoke:
-
-  ```bash
-  pnpm pg:smoke
-  ```
-
-- Open only the web app in the primary browser: `http://localhost:3000`.
+- Browser: a desktop viewport of 1440 x 900 unless a case names another. Open
+  only the web app, `http://localhost:3000`; WEB-UAT-13 opens the standalone
+  visualizer in a second tab.
 - Test data:
-  - Fictional checkout name: `Web UAT Customer`.
-  - Invalid order ID: `does-not-exist`.
-  - Existing seeded order ID: `ord_demo`.
+  - Seeded order ID: `ord_demo`.
+  - Unknown order ID: `does-not-exist`.
+  - Demo account: `ana`; the password is in
+    [login.md](../next-steps/login.md#demo-accounts-seed).
+- The database may hold thousands of orders from earlier runs and perf jobs;
+  no case depends on the count.
+- Run the cases in order. WEB-UAT-01 to WEB-UAT-14 run signed out; WEB-UAT-15
+  signs in and ends signed out.
+- Evidence for the scene: headless screenshots of the WebGL canvas can come
+  out blank. When the canvas looks empty in a screenshot, sample its pixels in
+  the page before recording a result.
 
-## Journey 1 - First Impression and Navigation
+## Journey 1: first impression and navigation
 
-### WEB-UAT-01 - Landing Page and Primary Shell
+### WEB-UAT-01: landing page and header
 
-Preconditions:
-
-- Full stack is running.
-- Demo Mode is off unless this case explicitly asks for it.
-
-Manual steps:
+Steps:
 
 1. Open `http://localhost:3000/`.
-2. [MANUAL] Observe the first viewport: the visualizer stage pinned above
-   the active section.
-3. Click the Expresso logo.
-4. Click each header nav button: Catalog, Orders, Performance, API.
-5. Confirm the URL stays `/` throughout (no navigation, no `?tab=` needed
-   to return — these are section switches, not page loads).
-6. Click the cart icon in the header.
-7. Close the cart drawer.
-
-Expected user-visible result:
-
-- The app clearly presents itself as the Expresso mini-commerce playground.
-- The header stays visible and offers Catalog, Orders, Performance, API,
-  Demo, health, and cart controls. There is no footer.
-- The visualizer stage stays visible and does not reload/remount while
-  switching sections.
-- The cart opens as a drawer from the header and can be closed.
-- No section dead-ends the user.
-
-Pass criterion:
-
-- Every header nav button switches to its section without a full page
-  navigation or console error, the cart drawer opens and closes, and a user
-  can return to Catalog from every section.
-
-### WEB-UAT-02 - No Dead Ends Across Sections
-
-Preconditions:
-
-- Full stack is running.
-
-Manual steps:
-
-1. Open Catalog.
-2. Visit Orders, Performance, and API from the header, in sequence.
-3. From each section, return to Catalog via the header.
-4. [MANUAL] Confirm there is no footer on any section (removed along with
-   the deleted routes it used to link).
-
-Expected user-visible result:
-
-- Header navigation alone is enough to recover from every section; there is
-  no footer to fall back on and none is expected.
-
-Pass criterion:
-
-- No section leaves the user without a clear path back to Catalog via the
-  header nav.
-
-## Journey 2 - Catalog Browsing
-
-### WEB-UAT-03 - Products Render and Category Filter Works
-
-Preconditions:
-
-- Full stack is running.
-- Demo Mode is off.
-
-Manual steps:
-
-1. Open Catalog.
-2. [MANUAL] Confirm the catalog grid renders products.
-3. Click `Drinks`.
-4. Click `Food`.
-5. Click `Accessories`.
-6. Click `All`.
-
-Expected user-visible result:
-
-- Products appear as cards with name, description, price, category marker,
-  and Add action.
-- Category tabs update the visible cards and their count badges.
-- `All` restores the full product list.
-
-Pass criterion:
-
-- A non-technical user can browse and filter products without using the API or
-  developer console.
-
-### WEB-UAT-04 - Quick View Opens and Can Add to Cart
-
-Preconditions:
-
-- Catalog is loaded.
-
-Manual steps:
-
-1. Click a product card image or product title.
-2. [MANUAL] Confirm a quick-view dialog opens.
-3. Increase the quantity once.
-4. Decrease the quantity once.
-5. Click `Add to Cart`.
-6. Wait for the dialog to close.
-7. Confirm the cart count in the header increases.
-
-Expected user-visible result:
-
-- Dialog includes product name, SKU, description, price, quantity controls,
-  and Add to Cart.
-- Quantity cannot go below 1 or above 20.
-- Add to Cart gives visible feedback and updates the cart count.
-
-Pass criterion:
-
-- Quick view supports product inspection and a successful add-to-cart action.
-
-## Journey 3 - Cart CRUD Through the UI
-
-### WEB-UAT-05 - Add From Catalog and Review in Cart Drawer
-
-Preconditions:
-
-- Full stack is running.
-- Cart starts empty or the current cart state is documented.
-
-Manual steps:
-
-1. Open Catalog.
-2. Click Add on one in-stock product.
-3. Click the header cart icon.
-4. [MANUAL] Confirm the cart drawer lists the added product.
-5. Click Increase quantity.
-6. Click Decrease quantity.
-7. Click Remove.
-8. Close the drawer.
-
-Expected user-visible result:
-
-- Cart drawer shows line name, product ID, quantity controls, line total,
-  subtotal, a "Proceed to Checkout" button (not a link — it switches to the
-  Catalog section and closes the drawer, it does not navigate), and
-  in-memory cart notice.
-- Quantity updates live.
-- Removing the last item returns the drawer to the empty-cart state.
-
-Pass criterion:
-
-- Add, read, update, and delete all work from visible UI controls without curl.
-
-### WEB-UAT-06 - Cart Drawer CRUD and Quantity Clamps
-
-Preconditions:
-
-- Add one product to cart from Catalog.
-
-Manual steps:
-
-1. Open the cart drawer from the header cart icon (there is no dedicated
-   cart page — the drawer is the only cart surface).
-2. [MANUAL] Confirm the drawer lists the current line and subtotal.
-3. Click Increase quantity until the quantity reaches 20.
-4. Confirm the Increase control is disabled at 20.
-5. Click Decrease quantity until the quantity reaches 1.
-6. Confirm the Decrease control is disabled at 1.
-7. Click Remove.
-
-Expected user-visible result:
-
-- Drawer and header cart count update as quantity changes.
-- Total and item count update live.
-- Quantity is clamped to 1-20.
-- Removing the last item returns the drawer to an empty-cart state with a
-  Browse Products action.
-
-Pass criterion:
-
-- The cart drawer provides reliable CRUD and clear totals.
-
-## Journey 4 - Checkout
-
-### WEB-UAT-07 - Place an Order and Drain Cart
-
-Preconditions:
-
-- Add at least one product to cart.
-
-Manual steps:
-
-1. Open the cart drawer.
-2. Click `Proceed to Checkout`. This closes the drawer and reveals the
-   inline checkout panel next to the Catalog grid — it does not navigate to
-   a separate page.
-3. Type `Web UAT Customer` into `Your Name`.
-4. Click `Place Order`.
-5. Observe the app switch to the Orders section after submission.
-6. Open the cart drawer.
-
-Expected user-visible result:
-
-- The inline checkout panel shows order summary and customer name form.
-- Successful submission creates an order and switches to the Orders
-  section, showing its detail view in place (no separate order-detail URL).
-- Cart count returns to 0 and the drawer shows the empty-cart state.
-
-Pass criterion:
-
-- A user can place an order with a fictional name and see confirmation without
-  leaving the single page.
-
-## Journey 5 - Orders
-
-### WEB-UAT-08 - New Order Appears, Detail Opens, Temperature Shown
-
-Preconditions:
-
-- WEB-UAT-07 has created a new order.
-
-Manual steps:
-
-1. Open the Orders section from the header nav. If it still shows the
-   just-placed order's detail view, click `Back to orders` to reach the
-   list first.
-2. On My orders (default), confirm the new order is listed and shows `Hot`.
-3. Switch to All orders; confirm `ord_demo` is listed and the new order too.
-4. Click the new order's row.
-5. [MANUAL] Confirm the detail view shows placed time, total, line items,
-   and a Hot/Cold badge, with no action buttons.
-6. Click `Back to orders`, switch to Catalog, then switch back to Orders.
-7. Confirm step 6 lands on the orders LIST, not the order detail view
-   from step 4 — the selected order must not resurrect after an explicit
-   "Back to orders" and a section round-trip.
-
-Expected user-visible result:
-
-- My orders lists the new persisted order; All orders also lists `ord_demo`.
-- Detail view opens from the list and is read-only.
-- The badge flips from Hot to Cold after the cool-down without a reload.
-- Leaving the detail view via `Back to orders` and returning through another
-  section always lands on the list.
-
-Pass criterion:
-
-- A user can find, open, manage, and reload a persisted order through the UI,
-  and returning to Orders after backing out never traps them on a stale
-  detail view.
-
-## Journey 6 - Resilience and Explorable States
-
-### WEB-UAT-09 - Empty Cart and Invalid Order ID
-
-Preconditions:
-
-- Cart is empty.
-
-Manual steps:
-
-1. Open the cart drawer with an empty cart.
-2. [MANUAL] Confirm the empty-cart state explains what to do next.
-3. Click `Browse Products`.
-4. Open the Orders section and use its "Look Up Order" form to search for
-   `does-not-exist`.
-5. [MANUAL] Confirm the app shows a graceful order-not-found state.
-
-Expected user-visible result:
-
-- Empty cart is helpful and recoverable.
-- Invalid order ID shows an app-level not-found state, not a generic 500 page.
-
-Pass criterion:
-
-- Failure and empty states guide the user back into the product.
-
-### WEB-UAT-10 - Demo Mode Toggle and Mock Scenarios
-
-Preconditions:
-
-- Full stack may be running or stopped; this case must be explorable without
-  the backend once Demo Mode is enabled.
-
-Manual steps:
-
-1. Click the header `Demo` control.
-2. Confirm the Demo Mode banner appears.
-3. Open the API section.
-4. In Demo Guide, select `Loading State`.
-5. Return to Catalog and confirm loading UI is visible briefly.
-6. Return to the API section, select `Empty State`, then open Catalog and Orders.
-7. Return to the API section, select `API Error`, then open Catalog.
-8. Return to the API section, select `Cart Filled`, then open the cart drawer.
-9. Return to the API section, select `Checkout Fail`, then attempt checkout.
-10. Disable Demo Mode from the banner.
-
-Expected user-visible result:
-
-- Demo Mode is clearly labeled and persists through reloads until disabled.
-- Loading, empty, error, cart-filled, and checkout-failure scenarios are visible
-  and recoverable.
-- The user can explore the UI without a live backend.
-
-Pass criterion:
-
-- Demo Mode enables reliable UX exploration with accurate scenario labels.
-
-## Journey 7 - Performance Playground
-
-### WEB-UAT-11 - Mock-Only Performance Surface
-
-Preconditions:
-
-- Full stack is running, but live telemetry is not required.
-
-Manual steps:
-
-1. Open the Performance section from the header nav.
-2. [MANUAL] Confirm the section is labeled `Mock Data`.
-3. Start each available scenario from the selector.
-4. Stop the scenario.
-5. Toggle animations on and off.
-6. [MANUAL] Confirm no copy implies live Grafana, live k6, or live telemetry.
-
-Expected user-visible result:
-
-- The page presents simulated load scenarios for design validation.
-- KPI and service cards animate only as a local mock surface.
-- Future integration copy is clearly framed as planned, not active.
-
-Pass criterion:
-
-- A user understands the page as useful mock exploration, not production
-  monitoring.
-
-## Journey 8 - Developer Console
-
-### WEB-UAT-12 - API Matrix and Cart Update/Remove Card
-
-Preconditions:
-
-- Full stack is running.
-- Demo Mode is off for real proxy checks, unless explicitly testing mock mode.
-
-Manual steps:
-
-1. Open the API section from the header nav (formerly the `/dev` route).
-2. Click `GET /health`.
-3. Click `GET /products`.
-4. Use `Cart - Add Item` to add a product.
-5. Copy the returned `itemId` from the response body.
-6. Paste the `itemId` into `Cart - Update / Remove`.
-7. Set quantity to 3.
-8. Click `PATCH /cart/items/:id`.
-9. Click `DELETE /cart/items/:id`.
-10. Click `GET /cart`.
-
-Expected user-visible result:
-
-- API debug cards show OK/error response boxes.
-- Cart Update/Remove card can mutate a real cart line by item ID.
-- Final cart response no longer includes the removed line.
-
-Pass criterion:
-
-- A developer can inspect and mutate the main BFF surfaces from the API
+2. Look at the first viewport.
+3. Click Catalog, Orders, Performance, and API in the header, then the
+   Expresso logo.
+4. Click the cart button in the header; close the drawer with its Close
+   button. Open it again and close it with Escape.
+
+Expected:
+
+- The header shows the Expresso wordmark, Catalog, Orders, Performance, API,
+  Demo, Sign in, the API status badge, and the cart button. An Admin link
+  appears only when `NEXT_PUBLIC_PRISMA_STUDIO_URL` is set.
+- The wordmark is readable and "Sign in" fits on one line.
+- The scene is a rail on the right of the active section and stays in place
+  while sections switch.
+- Each switch changes the URL to `/?tab=<section>` with no full page load and
+  no console error; the logo returns to Catalog.
+- The cart drawer opens from the header, closes both ways, and returns focus
+  to the cart button.
+
+Pass criterion: every header control works and every section is one click
+from Catalog.
+
+### WEB-UAT-02: no dead ends across sections
+
+Steps:
+
+1. From Catalog, open Orders, Performance, and API in turn, returning to
+   Catalog through the header after each.
+2. Reload the page on `/?tab=orders`, then use the browser's Back button.
+
+Expected:
+
+- The header alone recovers from every section; no section has a footer.
+- A reload keeps the section named in `?tab=`; Back returns to the previous
   section.
 
-## Journey 9 - 3D Visualizer
+Pass criterion: no section leaves the user without a path back to Catalog.
 
-### WEB-UAT-13 - Embedded Scene, Standalone Link, and Domain Mapping
+## Journey 2: catalog
 
-Preconditions:
+### WEB-UAT-03: the product and the category filter
 
-- Full stack is running with the visualizer profile.
-- `http://localhost:3000/viz/index.html` returns 200.
-- `http://localhost:3000/viz/scene.js` returns 200.
+Steps:
 
-Manual steps:
+1. Open Catalog.
+2. Click Drinks, Food, Accessories, then All.
+3. On Food, click "View all products".
 
-1. Open `/` — the visualizer stage is already visible above the active
-   section; there is no dedicated `/visualizer` route to navigate to.
-2. Inspect the iframe element in browser dev tools.
-3. Confirm the iframe `src` is `/viz/index.html`.
-4. [MANUAL] Confirm the scene paints a white room with product/order/cart
-   objects and a `live · N objects` status.
-5. Click `Open Standalone`.
-6. Confirm the standalone tab opens `http://localhost:3002`.
-7. Confirm `GET /visualization` contains:
-   - Catalog products with `type: "cube"` and source `catalog`.
-   - Orders with `type: "sphere"` and source `orders`.
-   - Cart with `type: "marker"` and source `cart`.
-8. [MANUAL] Confirm visible colors match status mapping:
-   - `ok` -> green.
-   - `warn` -> orange.
-   - `error` -> red.
-   - `idle` -> gray.
-9. Switch through Catalog → Orders → Performance → API → Catalog via the
-   header nav and confirm the iframe element from step 2 is the same DOM
-   node throughout (not just visually present) — the stage must never
-   remount when the active section changes.
+Expected:
 
-Expected user-visible result:
+- One card, Cup of Coffee, with a Drink label, its description, the price
+  1.80 EUR, and Add. The count badge reads "1 product".
+- The filter tabs show counts: All 1, Drinks 1, Food 0, Accessories 0.
+- Food and Accessories show an empty state ("No food available", "No
+  accessories available") with "View all products", which returns to All.
 
-- Visualizer is embedded through `/viz/index.html`, not a direct iframe to
-  `:3002`.
-- Standalone link still opens the host visualizer.
-- Scene status says `live · N objects` when the BFF data feed succeeds; it
-  says `offline · N mock objects` only when the BFF fetch fails.
-- Products, orders, and cart are all represented.
-- The iframe is never destroyed and recreated when switching sections.
+Pass criterion: a person can find the product and filter the catalog without
+the API section.
 
-Pass criterion:
+### WEB-UAT-04: quick view
 
-- The visualizer stage helps a user understand the current domain state
-  without the web app owning Three.js internals, and its identity survives
-  every section switch.
+Steps:
 
-### WEB-UAT-14 - Visualizer Reactivity After Domain Changes
+1. Click the card's image (its Quick View overlay).
+2. Close the dialog with Close; open it again and close it with Escape.
+3. Open it again and click Add to Cart.
 
-Preconditions:
+Expected:
 
-- WEB-UAT-13 is passing.
+- The dialog shows the name, the SKU `SKU-ESP-01`, the description, the
+  price, and Add to Cart; it has no quantity controls.
+- Add to Cart closes the dialog and the header cart count becomes 1.
 
-Manual steps:
+Pass criterion: quick view lets a person inspect and select the product.
 
-1. Note the `live · N objects` count in the visualizer stage.
-2. Switch to Catalog.
-3. Add one item to cart.
-4. Confirm the visualizer stage (still visible, unchanged) reflects the
-   update, or click `Reload` if it does not update automatically.
-5. [MANUAL] Confirm the cart marker remains present and reflects a non-empty
-   cart state.
-6. Complete checkout with `Web UAT Customer`.
-7. Click `Reload` on the visualizer stage.
-8. [MANUAL] Confirm the item count increases and a new order object appears.
+## Journey 3: the one-cup cart
 
-Expected user-visible result:
+### WEB-UAT-05: the cart drawer
 
-- Reloading the embedded visualizer refreshes from current BFF domain state.
-- Cart and orders changes made through the web app are reflected in the scene.
+Preconditions: the cart holds the cup from WEB-UAT-04.
 
-Pass criterion:
+Steps:
 
-- The visualizer is not stale after an explicit reload or reopening `/viz`.
+1. Click Add on the catalog card again.
+2. Open the cart drawer.
+3. Click Proceed to Checkout.
+
+Expected:
+
+- The second Add is refused with a message under the card; the header count
+  stays 1.
+- The drawer lists Cup of Coffee, "Qty: 1", the line total, the subtotal,
+  Proceed to Checkout, and the note "Cart is in-memory and resets on BFF
+  restart. Orders are persisted." It has no quantity or remove controls.
+- Proceed to Checkout closes the drawer, shows Catalog, and brings the
+  checkout panel into view with Place Order visible.
+
+Pass criterion: the drawer shows the selected cup and leads to checkout.
+
+### WEB-UAT-06: the cart survives a reload, not a BFF restart
+
+Preconditions: the cart holds the cup.
+
+Steps:
+
+1. Reload the page.
+2. Restart the BFF and wait for it to be healthy:
+
+   ```bash
+   docker compose -f infra/docker/compose.yaml restart bff
+   ```
+
+3. Reload the page.
+
+Expected:
+
+- After the first reload the header count is still 1.
+- After the restart and reload the count is 0 and the checkout panel reads
+  "Cart is empty".
+
+Pass criterion: the cart behaves as its in-memory note says.
+
+## Journey 4: checkout
+
+### WEB-UAT-07: place an order
+
+Steps:
+
+1. Add the cup from the catalog card.
+2. In the checkout panel, look at the "Order for" group.
+3. Choose Someone else, leave the field empty, and click Place Order.
+4. Choose Guest and click Place Order.
+
+Expected:
+
+- The panel shows the Order Summary (1 item, Cup of Coffee, "Qty: 1", the
+  total) and "Order for" with Me, Guest, and Someone else. Signed out, Me is
+  disabled with "Sign in to order for yourself." and Guest is selected.
+- Someone else shows a username or email field; Place Order with it empty
+  shows "Enter a username (3-32 chars) or an email" and places nothing.
+- Place Order as Guest switches to the order's detail in Orders with "Order
+  placed successfully!" and a Hot badge. The header cart count returns to 0.
+
+Pass criterion: a person can place an order without giving a name and sees
+confirmation on the same page.
+
+## Journey 5: orders
+
+### WEB-UAT-08: list, detail, and temperature
+
+Preconditions: WEB-UAT-07 placed an order less than 30 seconds ago. If more
+time has passed, place another guest order first.
+
+Steps:
+
+1. From the order detail, click Back to orders.
+2. Look at the This browser tab, then switch to All orders and click Load
+   more once.
+3. Open the new order's row.
+4. Wait on the detail until the cool-down has passed.
+5. Click Back to orders, switch to Catalog, then back to Orders.
+
+Expected:
+
+- The tabs are This browser and All orders. The new order is the first row of
+  both, with a Hot badge.
+- All orders shows 25 rows; Load more appends the next 25 with no repeated
+  row.
+- The detail shows Placed At, Last Updated, Total, Order Items, and the
+  temperature badge, with no action buttons.
+- The badge turns from Hot to Cold about 30 seconds after Placed At, without a
+  reload.
+- Back to orders and a section round trip land on the list in the tab last
+  used, not on the old detail.
+
+Pass criterion: a person can find and open a persisted order, and returning
+to Orders never traps them on a stale detail.
+
+## Journey 6: empty and failure states
+
+### WEB-UAT-09: empty cart and unknown order ID
+
+Preconditions: the cart is empty.
+
+Steps:
+
+1. Open the cart drawer and click Browse Products.
+2. In the API section's "Order - Lookup" card, enter `does-not-exist` and
+   click `GET /orders/:id`; then enter `ord_demo` and click it again.
+3. Open `http://localhost:3000/orders/does-not-exist`.
+
+Expected:
+
+- The empty drawer reads "Your cart is empty" with a styled Browse Products
+  button that closes the drawer.
+- The lookup shows a 404 error response for `does-not-exist` and the order
+  for `ord_demo`.
+- The URL returns the app's 404 page, not a 500.
+
+Pass criterion: empty and failure states explain themselves and lead back
+into the app.
+
+### WEB-UAT-10: Demo Mode and its scenarios
+
+Steps:
+
+1. Click Demo in the header.
+2. Reload the page.
+3. Open Catalog.
+4. In the API section's Demo Guide, pick each scenario and open the surface
+   it affects:
+   - Loading State: Catalog.
+   - Empty State: Catalog and Orders.
+   - API Error: Catalog.
+   - Cart Filled: the cart drawer.
+   - Checkout Fail: the checkout panel, then Place Order.
+   - Happy Path: Catalog.
+5. Click Disable in the banner.
+
+Expected:
+
+- The banner reads "Demo Mode - Using mock data. Backend not required." and
+  survives the reload.
+- Catalog shows the fixture: 7 products priced in USD.
+- Each scenario shows right after it is picked, with no other action: a
+  loading skeleton, empty lists, an error state with retry, a 3-line cart,
+  "An unexpected error occurred. Please try again.", and the fixture catalog
+  again.
+- Disable removes the banner and Catalog shows Cup of Coffee again.
+
+Pass criterion: Demo Mode is clearly labeled and every scenario can be
+explored and left.
+
+## Journey 7: performance playground
+
+### WEB-UAT-11: simulated performance surface
+
+Steps:
+
+1. Open Performance.
+2. Start each scenario in the selector, then Stop it.
+3. Click the animation toggle twice.
+4. Expand the Data Sources panel.
+
+Expected:
+
+- The section is labeled "Simulated Data" and states that it does not
+  represent live telemetry, real Grafana data, or actual k6 execution
+  results.
+- The selector offers Browsing Load, Checkout Spike, Mixed User Journey,
+  Catalog Stress, Order Lookup Pressure, and Error Injection; each starts and
+  stops, and the KPI and service cards react.
+- The toggle switches between Live and Paused.
+- The collapsed Data Sources panel reads MOCK; expanded, it lists k6
+  Reports, Metrics, CI Artifacts, and Storage as potential adapters, not
+  active ones.
+
+Pass criterion: a person reads the section as a simulation, not production
+monitoring.
+
+## Journey 8: developer console
+
+### WEB-UAT-12: API cards and the cart rules
+
+Preconditions: Demo Mode is off; the cart is empty.
+
+Steps:
+
+1. Open API.
+2. Click `GET /health`, then `GET /products`.
+3. In "Cart - Add Item", keep Cup of Coffee selected and click
+   `POST /cart/items`; copy the `itemId` from the response.
+4. In "Cart - View", click `GET /cart`.
+5. In "Cart - Update / Remove", paste the `itemId`, click
+   `PATCH /cart/items/:id`, then `DELETE /cart/items/:id`.
+6. In "Checkout", click `POST /orders`.
+7. In "Orders - Mine", click `GET /orders?owner=session`.
+
+Expected:
+
+- Each card shows its response: health OK; the catalog with Cup of Coffee
+  (`prod_espresso`); the new cart line; the cart holding that line.
+- `PATCH` and `DELETE` return 409 errors that say the cup can only be placed
+  as an order; `GET /cart` still shows the line.
+- `POST /orders` places a guest order and empties the cart; "Orders - Mine"
+  lists it first.
+
+Pass criterion: a developer can inspect the BFF from the API section and see
+the one-cup rules enforced.
+
+## Journey 9: 3D scene
+
+### WEB-UAT-13: embedded scene and standalone link
+
+Steps:
+
+1. In the browser's dev tools, find the scene's iframe.
+2. Open `http://localhost:3000/viz/index.html` and
+   `http://localhost:3000/viz/scene.js` in a second tab, then
+   `http://localhost:3002`.
+3. Back in the app, click Open Standalone.
+4. Switch Catalog, Orders, Performance, API, Catalog, and check the iframe
+   element after each switch.
+
+Expected:
+
+- The iframe `src` is `/viz/index.html?embed=1`, not a direct `:3002` URL,
+  and the stage header shows a Connected badge.
+- Both `/viz` files return 200. The standalone page shows its status line as
+  `live (sse) · N objects`.
+- With an empty cart the embedded room has no hero cup.
+- Open Standalone opens `http://localhost:3002`.
+- The iframe is the same DOM node after every switch.
+
+Pass criterion: the scene is embedded through the web app and survives every
+section switch.
+
+### WEB-UAT-14: the scene follows the cart and new orders
+
+Preconditions: WEB-UAT-13 passes; the standalone tab stays open.
+
+Steps:
+
+1. In Catalog, click Add.
+2. Place the order as Guest.
+3. Watch the embedded stage and the standalone tab.
+4. Click Reload in the stage header.
+
+Expected:
+
+- Within a second of Add, one Cup of Coffee appears in the foreground of the
+  embedded scene, without Reload.
+- After Place Order the foreground cup leaves, and one smaller cup falls and
+  lands in both the embedded scene and the standalone tab within a few
+  seconds, without Reload.
+- Reload redraws the room with no foreground cup.
+
+Pass criterion: the scene reacts to selecting and ordering the cup without a
+manual reload.
+
+## Journey 10: accounts
+
+### WEB-UAT-15: sign in, order for yourself, sign out
+
+Steps:
+
+1. Click Sign in; sign in as `ana`.
+2. Look at the header and the Orders section it opens.
+3. In Catalog, add the cup, keep Me selected, and click Place Order.
+4. Look at the banner under the header; click its View.
+5. Wait until the order cools.
+6. Click Sign out. Add the cup, look at "Order for", and place the order as
+   Guest, so the cart is empty for WEB-UAT-16.
+
+Expected:
+
+- The dialog has Sign in and Register tabs. After signing in, the header
+  shows `ana` and Sign out, and Orders opens on a My account tab next to This
+  browser and All orders.
+- Signed in, "Order for" selects Me. Place Order opens the detail with "Order
+  placed successfully!" and the order is listed under My account.
+- The banner reads "☕ 1 hot coffee" and counts down to the cool-down; View
+  opens Orders on My account.
+- The banner disappears once no order of `ana` is hot.
+- After Sign out the My account tab is gone, and "Order for" selects Guest
+  with Me disabled.
+
+Pass criterion: a person can sign in, order for themselves, follow the hot
+coffee, and sign out.
+
+## Journey 11: narrow screens
+
+### WEB-UAT-16: phone and tablet widths
+
+Steps:
+
+1. At 390 x 844, open `/` and add the cup from the catalog card.
+2. Open the menu button, choose Orders, open the cart drawer, and click
+   Proceed to Checkout. Place the order as Guest.
+3. Open Orders, Performance, and API from the menu.
+4. At 844 x 390, open `/` and scroll the catalog area to Add.
+5. At 1024 x 768, open `/`.
+
+Expected:
+
+- 390 x 844: the scene is a band above the catalog; the catalog and Add are
+  visible without scrolling; the page itself never scrolls and nothing
+  overflows sideways. After Add, the header count is 1 and the cup shows in
+  the band.
+- Proceed to Checkout from Orders shows Catalog with Place Order in view.
+- Orders, Performance, and API fit the width under the band.
+- 844 x 390: the scene stays a rail on the right; the catalog, then the
+  checkout panel, scroll inside the strip and Add is reachable.
+- 1024 x 768: the rail stays on the right; the checkout panel sits below the
+  catalog in one column.
+
+Pass criterion: the commerce flow works on a phone with the scene on screen
+when Add is pressed
+([stage narrow layout](../superpowers/specs/2026-11-29-uat-r9-stage-narrow-layout-design.md)).
 
 ## Runs
 
+- 2026-11-29, browser through Playwright:
+  [web-app-uat-run-2026-11-29.md](web-app-uat-run-2026-11-29.md).
 - 2026-11-28, browser through Playwright:
   [web-app-uat-run-2026-11-28.md](web-app-uat-run-2026-11-28.md).
-- 2026-05-29, shell only: the execution log below.
-
-## Execution Log - 2026-05-29
-
-Environment:
-
-- Stack target requested: `pnpm pg:up full`.
-- Browser automation: unavailable. The in-app browser registry returned no
-  browser, and the Playwright CLI was not installed in the workspace.
-- Pixel-dependent checks are therefore not claimed as executed.
-
-Results:
-
-```text
-[DRIFT] env-1 - `pnpm pg:up full` migrated and seeded, then failed with `unknown flag: --profile`; direct Docker Compose profile invocation was used to continue.
-[PASS]  env-2 - Direct Compose equivalent started bff, web, visualizer-3d, postgres, and otel-collector as healthy.
-[PASS]  smoke-1 - `pnpm pg:smoke` passed all 12 smoke checks.
-[PASS]  proxy-1 - `curl http://localhost:3000/api/bff/health` returned 200.
-[PASS]  proxy-2 - `/api/bff/orders/ord_demo` returned 200 and `/api/bff/orders/does-not-exist` returned 404.
-[PASS]  route-1 - `/` returned 200.
-[PASS]  route-2 - `/cart` returned 200.
-[PASS]  route-3 - `/checkout` returned 200.
-[PASS]  route-4 - `/orders` returned 200.
-[FAIL]  route-5 - `/orders/ord_demo` returned 500; expected an order detail page.
-[FAIL]  route-6 - `/orders/does-not-exist` returned 500; expected graceful order-not-found UI.
-[PASS]  route-7 - `/visualizer` returned 200.
-[PASS]  route-8 - `/performance` returned 200.
-[PASS]  route-9 - `/dev` returned 200.
-[PASS]  viz-1 - `/viz/index.html` and `/viz/scene.js` returned 200 through the web proxy.
-[PASS]  viz-2 - Standalone visualizer assets at `http://localhost:3002/` and `/scene.js` returned 200.
-[PASS]  viz-3 - `/api/bff/visualization` returned 76 items: 7 catalog, 68 orders, 1 cart.
-[PASS]  cart-1 - Proxy cart CRUD worked: POST added `ci_001`, PATCH set quantity 3, DELETE removed it.
-[PASS]  checkout-orders-1 - Proxy checkout created `ord_067`, drained cart to 0, and order status persisted as `preparing` after manage + reload.
-[SKIP]  manual-1 - Header/footer click navigation was not browser-executed because no browser automation surface was available.
-[SKIP]  manual-2 - Rendered layout and cart drawer pixels were not verified because no browser automation surface was available.
-[SKIP]  manual-3 - Demo Mode scenario pixels were not verified because no browser automation surface was available.
-[SKIP]  manual-4 - `/dev` card interactions were not browser-executed because no browser automation surface was available.
-[SKIP]  manual-5 - 3D scene painting, color coding, and reload reactivity were not visually verified because no browser automation surface was available.
-```
-
-Summary: 16 passed / 2 failed / 1 drifted / 5 skipped
-
-Runtime: not measured end-to-end; shell execution ran during the 2026-05-29
-session after full-stack startup.
-
-## Drift Register
-
-- `[DRIFT] env-1`: `pnpm pg:up full` fails on this Docker Compose version
-  because `targetToProfiles()` returns literal `--profile` flags and `up()`
-  passes them after the `up` subcommand. Recommendation: return profile names
-  from `targetToProfiles()` and pass them through the existing `compose(...,
-  { profiles })` helper, or otherwise place profile flags before `up`.
-
-Resolution update on 2026-05-29:
-
-- `[RESOLVED] env-1`: `scripts/playground.mjs` now returns profile names from
-  `targetToProfiles()` and passes them through `compose(..., { profiles })`, so
-  Docker Compose receives `--profile` before the `up` subcommand.
-- `pnpm pg:up full` passed on this machine with bff, web, visualizer-3d,
-  postgres, and otel-collector healthy; it no longer fails with
-  `unknown flag: --profile`.
-- `pnpm pg:smoke` passed 10/10 checks, including the SSE
-  `/visualization/events` smoke check.
-
-
-## Failure Detail
-
-### route-5 - Order Detail Route Returns 500
-
-Command:
-
-```bash
-curl -s -o /dev/null -w '/orders/ord_demo %{http_code}\n' http://localhost:3000/orders/ord_demo
-```
-
-Expected:
-
-- HTTP 200 and an order detail UI for `ord_demo`.
-
-Actual:
-
-- HTTP 500.
-- Web container log:
-
-  ```text
-  Error: An unsupported type was passed to use(): [object Object]
-  ```
-
-Likely cause:
-
-- `apps/web/app/orders/[orderId]/page.tsx` types `params` as a Promise and
-  calls `use(params)`. The running app is Next.js 14.2, where route `params`
-  are passed as a plain object for this page shape.
-
-User impact:
-
-- Checkout success redirects to `/orders/:orderId`, so a successful order
-  leaves the user on a 500 page instead of confirmation.
-- Users cannot open seeded or newly created order detail pages.
-- Order status management UI is inaccessible.
-
-Recommendation:
-
-- Fix the web order detail page parameter handling for Next.js 14 before
-  considering the commerce journey accepted.
-
-### route-6 - Invalid Order ID Route Returns 500
-
-Command:
-
-```bash
-curl -s -o /dev/null -w '/orders/does-not-exist %{http_code}\n' http://localhost:3000/orders/does-not-exist
-```
-
-Expected:
-
-- HTTP 200 or 404 with a user-visible "Order not found" state.
-
-Actual:
-
-- HTTP 500 with the same `use(params)` error as route-5.
-
-User impact:
-
-- The resilience journey fails because invalid IDs show an app crash instead
-  of a recoverable not-found state.
-
-Recommendation:
-
-- Fix the order detail route first; then rerun WEB-UAT-08 and WEB-UAT-09.
-
-## Visualizer Findings and Recommendation
-
-Observed from code and shell probes:
-
-- `/visualizer` returns 200.
-- The embed source is `/viz/index.html`.
-- `/viz/index.html`, `/viz/scene.js`, and `/viz/config.js` are reachable
-  through the web app.
-- The standalone visualizer at `http://localhost:3002` returns 200.
-- `/viz/config.js` configures the visualizer's data base URL as
-  `http://localhost:3001`, matching the documented current-state note that the
-  visualizer's own browser fetch still targets the host BFF.
-- `scene.js` maps:
-  - `cube` to box geometry.
-  - `sphere` to sphere geometry.
-  - `marker` to cone geometry.
-  - `ok`, `warn`, `error`, `idle` to green, orange, red, and gray.
-- `GET /visualization` currently contains real domain state: 7 catalog items,
-  68 order items, and 1 cart marker.
-
-Recommendation:
-
-- No embed-only wire-up was changed. The proxy and assets are reachable, and
-  the data feed is populated.
-- A human should still execute WEB-UAT-13 and WEB-UAT-14 in a real browser to
-  verify pixels, color coding, and reload behavior.
-- If strict same-origin data fetch is required for the embedded scene, the
-  minimal future wire-up is to give the embedded visualizer a proxy-relative
-  API base such as `/api/bff` while preserving the standalone `:3002` path.
-
-## Verdict
-
-The app is partially valuable and navigable today: Catalog, cart backend CRUD,
-checkout backend persistence, orders list, `/performance`, `/dev`, and
-visualizer proxy/assets are present and reachable.
-
-It is not yet acceptable as a complete user-facing commerce flow because the
-order detail route returns 500. That breaks checkout confirmation, order detail
-navigation, order status management, and invalid-order resilience.
-
-Top blockers:
-
-1. Fix `/orders/[orderId]` route parameter handling so detail pages render.
-2. Rerun the checkout and orders journeys manually in a browser after that fix.
-3. Visually verify the 3D scene and reload behavior in a real browser.
+- 2026-05-29, shell only:
+  [web-app-uat-run-2026-05-29.md](web-app-uat-run-2026-05-29.md).
