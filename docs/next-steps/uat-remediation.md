@@ -1,6 +1,6 @@
 # UAT Remediation
 
-> Source: manual UAT run captured in [`../uat/web-app-uat.md`](../uat/web-app-uat.md)
+> Source: manual UAT run captured in [`../uat/web-app-uat-run-2026-05-29.md`](../uat/web-app-uat-run-2026-05-29.md)
 > and the Codex findings doc (`docs/ai/codex/current-findings.md`, since removed).
 > Created 2026-05-29. Confirmed against the running stack and source.
 
