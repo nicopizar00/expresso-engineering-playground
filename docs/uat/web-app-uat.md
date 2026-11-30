@@ -18,7 +18,7 @@ not the automated e2e suite (`tests/e2e`).
   on desktop, a band above the section below 768 px.
 - Same-origin service access from the web app: `/api/bff/*` and `/viz/*`.
 - Domain rules the plan relies on:
-  - The catalog holds one product, Cup of Coffee, at EUR 1.80. The cart is
+  - The catalog holds one product, Cup of Coffee, at 1.80 EUR. The cart is
     empty or holds one Cup of Coffee with quantity 1; once selected, the only
     product action is Place Order
     ([CUP-001](../specs/synchronized-single-cup-order-visualizer-and-live-rain.md#cup-001-strict-one-product-catalog)).
@@ -159,7 +159,7 @@ Steps:
 Expected:
 
 - One card, Cup of Coffee, with a Drink label, its description, the price
-  EUR 1.80, and Add. The count badge reads "1 product".
+  1.80 EUR, and Add. The count badge reads "1 product".
 - The filter tabs show counts: All 1, Drinks 1, Food 0, Accessories 0.
 - Food and Accessories show an empty state ("No food available", "No
   accessories available") with "View all products", which returns to All.
@@ -171,7 +171,7 @@ the API section.
 
 Steps:
 
-1. Click the card's image or title.
+1. Click the card's image (its Quick View overlay).
 2. Close the dialog with Close; open it again and close it with Escape.
 3. Open it again and click Add to Cart.
 
@@ -350,6 +350,7 @@ Steps:
 1. Open Performance.
 2. Start each scenario in the selector, then Stop it.
 3. Click the animation toggle twice.
+4. Expand the Data Sources panel.
 
 Expected:
 
@@ -360,8 +361,9 @@ Expected:
   Catalog Stress, Order Lookup Pressure, and Error Injection; each starts and
   stops, and the KPI and service cards react.
 - The toggle switches between Live and Paused.
-- The integration panel presents k6 reports and live metrics as planned, not
-  active.
+- The collapsed Data Sources panel reads MOCK; expanded, it lists k6
+  Reports, Metrics, CI Artifacts, and Storage as potential adapters, not
+  active ones.
 
 Pass criterion: a person reads the section as a simulation, not production
 monitoring.
@@ -457,7 +459,8 @@ Steps:
 3. In Catalog, add the cup, keep Me selected, and click Place Order.
 4. Look at the banner under the header; click its View.
 5. Wait until the order cools.
-6. Click Sign out.
+6. Click Sign out. Add the cup, look at "Order for", and place the order as
+   Guest, so the cart is empty for WEB-UAT-16.
 
 Expected:
 
@@ -469,8 +472,8 @@ Expected:
 - The banner reads "☕ 1 hot coffee" and counts down to the cool-down; View
   opens Orders on My account.
 - The banner disappears once no order of `ana` is hot.
-- After Sign out the My account tab is gone and "Order for" falls back to
-  Guest.
+- After Sign out the My account tab is gone, and "Order for" selects Guest
+  with Me disabled.
 
 Pass criterion: a person can sign in, order for themselves, follow the hot
 coffee, and sign out.
@@ -507,6 +510,8 @@ when Add is pressed
 
 ## Runs
 
+- 2026-11-29, browser through Playwright:
+  [web-app-uat-run-2026-11-29.md](web-app-uat-run-2026-11-29.md).
 - 2026-11-28, browser through Playwright:
   [web-app-uat-run-2026-11-28.md](web-app-uat-run-2026-11-28.md).
 - 2026-05-29, shell only:
