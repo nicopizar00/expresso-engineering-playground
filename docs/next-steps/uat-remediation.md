@@ -53,7 +53,7 @@
 | R12 | 2026-11-28 run, 09-2, 01-7, 03-3 | Small UI defects | Browse Products is bare text and leaves the drawer open; "Sign in" wraps; wrong plurals | `.btn` is undefined; `EmptyState` drops `onClick` on links; naive plurals | Style the action and call `onClick`; fix the plurals and the label width | `apps/web/src/components/system/EmptyState.tsx`, `apps/web/app/globals.css`, catalog and header components | S | High | Low | Screenshots | done |
 | R13 | 2026-11-28 run, drift register | The UAT plan describes an earlier product | The next run reports the same 13 drifts | The plan predates the one-product catalog, the one-line cart, the rail layout, and the cup scene | Rewrite WEB-UAT-01 to WEB-UAT-14 | `docs/uat/web-app-uat.md` | M | High | Low | The next run reports no plan drift | done: [2026-11-29 run](../uat/web-app-uat-run-2026-11-29.md) |
 | R14 | R13 design, 2026-11-28 run 10-4 | Demo Mode data differs from the domain | Demo Mode shows 7 products in USD and a 3-line cart that the real product can never show | The fixture predates the one-product catalog and the one-cup cart | Align the fixture with the domain: one product in EUR, a one-line Cart Filled cart | `apps/web/src/lib/api/mock-data.ts`, tests that use the fixture | S | High | Low: tests rely on the 7 products | Demo Mode shows one product and a one-line cart | pending |
-| R15 | 2026-11-29 run, 14-3 | The embedded scene stops drawing falling cups after the BFF restarts | New orders show no falling cup on the homepage until the scene is reloaded | Not traced: the embedded scene reports `live (sse)` after the reconnect; the standalone page keeps drawing cups | Trace the embedded scene after a stream reconnect, then fix | `apps/visualizer-3d/public/`, `apps/web/src/components/visualizer/VisualizerEmbed.tsx` | S | Medium | Low | After a BFF restart, an order drops a cup in the embedded scene without Reload | pending |
+| R15 | 2026-11-29 run, 14-3 | The embedded scene stops receiving orders after 30 s without a domain event, or after a BFF restart | A visitor who waits 30 s before Place Order sees no falling cup on the homepage | The `/api/bff` rewrite proxy (Next.js 14.2.35, `experimental.proxyTimeout` 30 s) drops its BFF connection when idle or when the BFF closes, and leaves the browser response open, so the EventSource never errors | Serve the stream from a route handler that ends the browser stream with the BFF stream | `apps/web/app/api/bff/visualization/events/route.ts`, `apps/web/src/lib/api/sse-proxy.ts` | S | High | Low | After 60 s idle, and after a BFF restart, an order drops a cup in the embedded scene without Reload | done: [validation](#validation-results-2026-12-02-r15-stream-proxy) |
 | R16 | 2026-11-29 run, 05-2, 09-4, 03-4, 04-3 | Small UI defects | A second Add says "Please try again" though retrying cannot work; the order lookup starts on a fixture ID that 404s; "There are no food"; "Shopping cart with 1 items" | One message for every add error; the card starts from `getSampleOrderId()`; fixed plural templates | Explain the one-cup rule or disable Add; start the lookup empty; fix the two plurals | `apps/web/src/components/catalog/ProductCard.tsx`, `apps/web/src/components/sections/DevSection.tsx`, `apps/web/src/components/catalog/ProductCatalogGrid.tsx`, `apps/web/src/components/system/AppShell.tsx` | S | High | Low | A rerun of 03, 04, 05, and 09 passes | pending |
 
 ## Prioritized implementation order
@@ -68,7 +68,7 @@
 8. **R11, R10, R12**: small web fixes.
 9. **R9**: the phone layout.
 10. **R13**: rewrite the plan, then run it again.
-11. **R15**: falling cups on the homepage after a BFF restart.
+11. **R15**: falling cups on the homepage after 30 s quiet or a BFF restart.
 12. **R16, R14**: small web fixes, then the Demo Mode fixture.
 
 ## Approval gates
@@ -166,3 +166,32 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/orders/does-not-exi
   the 2026-11-28 run came back; the four new ones were wording errors in the
   rewrite, fixed in the same change. The failures are tracked as R15 and
   R16; the Demo Mode fixture as R14.
+
+## Validation results (2026-12-02, R15 stream proxy)
+
+- R15: done. A route handler serves `GET /api/bff/visualization/events` and
+  ends the browser stream when the BFF stream ends
+  ([design](../superpowers/specs/2026-12-02-uat-r15-viz-stream-proxy-design.md));
+  follow-ups: [SSE liveness](sse-liveness.md).
+- Cause, measured with curl before the fix: through the rewrite, a stream
+  quiet for 45 s missed the next frame and stayed open, and a BFF restart
+  left it open and silent until the client gave up at 60 s; direct to the
+  BFF the restart ended the stream after 6.8 s. A 20 s gap delivered the
+  frame.
+- Through `:3000` on the rebuilt image: 45 s quiet, then a cart add,
+  delivers the frame; a BFF restart ends the stream after 6.3 s and a new
+  stream gets a frame; 20 streams opened and then killed take the BFF's open
+  connections from 2 to 22 and back to 2 within about 5 s;
+  `GET /api/bff/visualization` and `GET /api/bff/products` return 200;
+  `./dev smoke` passes 24 of 24. A stream quiet for 6 minutes ended after
+  302.6 s, when Node's `fetch` body timeout fired (measured on the spike
+  handler, which reads and aborts the BFF stream the same way).
+- Browser at 1440 x 900: Add, 67 s untouched, Place Order (`ord_14445`). A
+  canvas pixel sample of the embedded scene shows the foreground cup leave,
+  then a cup fall: the centre of the changed pixels moves from row 1 to row
+  51 of 90 between 2.2 s and 3.7 s, and the cup is gone at 4.8 s. With the
+  page open, a BFF restart turned the stage status to polling, then back to
+  `live (sse)` 5.2 s later; Add and Place Order (`ord_14446`) dropped a cup
+  the same way (row 3 to row 52) without Reload.
+- Vitest: 10 tests in `apps/web/src/lib/api/sse-proxy.test.ts`; removing
+  the abort listener or the stream's `cancel` each fails one of them.
