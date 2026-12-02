@@ -114,6 +114,10 @@ export function initTransport({
       }
     });
 
+    // Fires only when a hop ends the connection. A stream that stays open
+    // without frames is not detected; the web app's stream route ends its
+    // side when the BFF stream ends.
+    // TODO(next-steps/sse-liveness): reconnect after a heartbeat gap.
     sseSource.addEventListener("error", () => {
       if (sseSource) { sseSource.close(); sseSource = null; }
       startPolling();
