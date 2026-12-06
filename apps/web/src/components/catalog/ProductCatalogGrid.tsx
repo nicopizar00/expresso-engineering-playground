@@ -116,7 +116,7 @@ export function ProductCatalogGrid({ products }: ProductCatalogGridProps) {
           description={
             filter === "all"
               ? "The catalog is empty. Products will appear here once they are added."
-              : `There are no ${filterNoun} in the catalog right now.`
+              : `The catalog has no ${filterNoun} right now.`
           }
           action={
             filter !== "all"

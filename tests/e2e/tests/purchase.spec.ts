@@ -49,7 +49,7 @@ test.describe("End-to-end purchase flow", () => {
 
     await catalog.addItemToCart(classicEspresso.name);
     await expect(catalog.cartButton()).toHaveAccessibleName(
-      "Shopping cart with 1 items",
+      "Shopping cart with 1 item",
     );
 
     const cart = await catalog.openCart();

@@ -100,7 +100,10 @@ test.describe("homepage workspace - desktop", () => {
 
     // Header cart badge also reflects the change.
     await expect(
-      page.getByRole("button", { name: "Shopping cart with 1 items" }),
+      page.getByRole("button", {
+        name: "Shopping cart with 1 item",
+        exact: true,
+      }),
     ).toBeVisible();
   });
 

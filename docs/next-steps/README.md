@@ -10,9 +10,9 @@ git grep -n "TODO(next-steps/"
 
 ## Open threads (priority order)
 
-1. **[UAT remediation](uat-remediation.md)**: R6 to R13 and R15 are done,
-   and the rewritten UAT plan ran on 2026-11-29; remaining: small UI defects
-   (R16) and the Demo Mode fixture (R14).
+1. **[UAT remediation](uat-remediation.md)**: R6 to R13, R15, and R16 are
+   done, and the rewritten UAT plan ran on 2026-11-29; remaining: the Demo
+   Mode fixture (R14).
 2. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.

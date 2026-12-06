@@ -162,7 +162,8 @@ Expected:
   1.80 EUR, and Add. The count badge reads "1 product".
 - The filter tabs show counts: All 1, Drinks 1, Food 0, Accessories 0.
 - Food and Accessories show an empty state ("No food available", "No
-  accessories available") with "View all products", which returns to All.
+  accessories available") that reads "The catalog has no food right now."
+  (or accessories), with "View all products", which returns to All.
 
 Pass criterion: a person can find the product and filter the catalog without
 the API section.
@@ -179,7 +180,8 @@ Expected:
 
 - The dialog shows the name, the SKU `SKU-ESP-01`, the description, the
   price, and Add to Cart; it has no quantity controls.
-- Add to Cart closes the dialog and the header cart count becomes 1.
+- Add to Cart closes the dialog and the header cart count becomes 1; the
+  cart button's accessible name reads "Shopping cart with 1 item".
 
 Pass criterion: quick view lets a person inspect and select the product.
 
@@ -197,8 +199,9 @@ Steps:
 
 Expected:
 
-- The second Add is refused with a message under the card; the header count
-  stays 1.
+- The second Add is refused with "Your cart already holds a cup. Place the
+  order before adding another." under the card; Add stays enabled; the
+  header count stays 1.
 - The drawer lists Cup of Coffee, "Qty: 1", the line total, the subtotal,
   Proceed to Checkout, and the note "Cart is in-memory and resets on BFF
   restart. Orders are persisted." It has no quantity or remove controls.
@@ -303,8 +306,9 @@ Expected:
 
 - The empty drawer reads "Your cart is empty" with a styled Browse Products
   button that closes the drawer.
-- The lookup shows a 404 error response for `does-not-exist` and the order
-  for `ord_demo`.
+- The lookup's Order ID starts empty and `GET /orders/:id` is disabled
+  until an ID is entered; it shows a 404 error response for
+  `does-not-exist` and the order for `ord_demo`.
 - The URL returns the app's 404 page, not a 500.
 
 Pass criterion: empty and failure states explain themselves and lead back

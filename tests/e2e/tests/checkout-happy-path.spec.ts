@@ -146,7 +146,7 @@ async function prepareCheckout(
   await expectActionable(storefront.addToCartButton(productUnderTest.name));
   await storefront.addProductToCart(productUnderTest.name);
   await expect(storefront.cartButton()).toHaveAccessibleName(
-    "Shopping cart with 1 items",
+    "Shopping cart with 1 item",
   );
 
   await expectActionable(storefront.cartButton());

@@ -117,7 +117,7 @@ test.describe("visual UI integrity - desktop", () => {
       dialog.getByRole("button", { name: "Add to Cart" }),
     );
     await expect(cartButton(page)).toHaveAccessibleName(
-      "Shopping cart with 1 items",
+      "Shopping cart with 1 item",
     );
     await expect(dialog).toBeHidden({ timeout: 2_500 });
   });
@@ -134,7 +134,7 @@ test.describe("visual UI integrity - desktop", () => {
       }),
     );
     await expect(cartButton(page)).toHaveAccessibleName(
-      "Shopping cart with 1 items",
+      "Shopping cart with 1 item",
     );
 
     await clickVisualCenter(cartButton(page));
@@ -316,5 +316,5 @@ async function installVisualMocks(page: Page): Promise<void> {
 }
 
 function cartButton(page: Page) {
-  return page.getByRole("button", { name: /Shopping cart with \d+ items/i });
+  return page.getByRole("button", { name: /Shopping cart with \d+ items?/i });
 }

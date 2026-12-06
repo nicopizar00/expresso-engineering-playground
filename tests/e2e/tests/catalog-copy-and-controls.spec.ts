@@ -47,6 +47,9 @@ test.describe("catalog copy and header controls", () => {
     });
     await tabs.getByRole("tab", { name: /^Food/ }).click();
     await expect(page.getByText("No food available")).toBeVisible();
+    await expect(
+      page.getByText("The catalog has no food right now."),
+    ).toBeVisible();
     await tabs.getByRole("tab", { name: /^Accessories/ }).click();
     await expect(page.getByText("No accessories available")).toBeVisible();
   });
@@ -78,7 +81,7 @@ test.describe("catalog copy and header controls", () => {
   }) => {
     await nav(page, "Orders").click();
     await page
-      .getByRole("button", { name: /Shopping cart with \d+ items/ })
+      .getByRole("button", { name: /Shopping cart with \d+ items?/ })
       .click();
     const drawer = page.getByRole("dialog", { name: "Cart" });
     await drawer.getByRole("link", { name: "Browse Products" }).click();
