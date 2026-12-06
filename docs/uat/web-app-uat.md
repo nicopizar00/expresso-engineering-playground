@@ -432,7 +432,7 @@ Preconditions: WEB-UAT-13 passes; the standalone tab stays open.
 Steps:
 
 1. In Catalog, click Add.
-2. Place the order as Guest.
+2. Wait 35 s without touching the page, then place the order as Guest.
 3. Watch the embedded stage and the standalone tab.
 4. Click Reload in the stage header.
 
@@ -442,7 +442,8 @@ Expected:
   embedded scene, without Reload.
 - After Place Order the foreground cup leaves, and one smaller cup falls and
   lands in both the embedded scene and the standalone tab within a few
-  seconds, without Reload.
+  seconds, without Reload. The 35 s wait does not change this: the scene's
+  stream outlives a quiet spell.
 - Reload redraws the room with no foreground cup.
 
 Pass criterion: the scene reacts to selecting and ordering the cup without a

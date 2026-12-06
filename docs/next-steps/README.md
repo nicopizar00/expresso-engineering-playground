@@ -10,10 +10,9 @@ git grep -n "TODO(next-steps/"
 
 ## Open threads (priority order)
 
-1. **[UAT remediation](uat-remediation.md)**: R6 to R13 are done, and the
-   rewritten UAT plan ran on 2026-11-29; remaining: falling cups on the
-   homepage after a BFF restart (R15), small UI defects (R16), and the Demo
-   Mode fixture (R14).
+1. **[UAT remediation](uat-remediation.md)**: R6 to R13 and R15 are done,
+   and the rewritten UAT plan ran on 2026-11-29; remaining: small UI defects
+   (R16) and the Demo Mode fixture (R14).
 2. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.
@@ -43,6 +42,10 @@ git grep -n "TODO(next-steps/"
 11. **[Stage narrow layout](stage-narrow-layout.md)**: the homepage fits
     phones and tablets; remaining: checkout in the cart drawer on phones,
     camera framing for the band, and scene cost on low-end phones.
+12. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
+    with its BFF stream, so the scene reconnects; remaining: a heartbeat and
+    watchdog with the Phase 3 contract work, a truthful status line, and
+    removing the stream route once Next.js fixes its rewrite proxy.
 
 ## Done
 
