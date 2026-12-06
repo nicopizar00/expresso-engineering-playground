@@ -52,7 +52,7 @@
 | R11 | 2026-11-28 run, 12-2 | Cart - Add Item posts a retired product ID | The API card cannot add the only product | The initial state is `prod_espresso_001` | Default to the first loaded product | `apps/web/src/components/sections/DevSection.tsx` | XS | High | Low | `POST /cart/items` from the card returns 201 | done |
 | R12 | 2026-11-28 run, 09-2, 01-7, 03-3 | Small UI defects | Browse Products is bare text and leaves the drawer open; "Sign in" wraps; wrong plurals | `.btn` is undefined; `EmptyState` drops `onClick` on links; naive plurals | Style the action and call `onClick`; fix the plurals and the label width | `apps/web/src/components/system/EmptyState.tsx`, `apps/web/app/globals.css`, catalog and header components | S | High | Low | Screenshots | done |
 | R13 | 2026-11-28 run, drift register | The UAT plan describes an earlier product | The next run reports the same 13 drifts | The plan predates the one-product catalog, the one-line cart, the rail layout, and the cup scene | Rewrite WEB-UAT-01 to WEB-UAT-14 | `docs/uat/web-app-uat.md` | M | High | Low | The next run reports no plan drift | done: [2026-11-29 run](../uat/web-app-uat-run-2026-11-29.md) |
-| R14 | R13 design, 2026-11-28 run 10-4 | Demo Mode data differs from the domain | Demo Mode shows 7 products in USD and a 3-line cart that the real product can never show | The fixture predates the one-product catalog and the one-cup cart | Align the fixture with the domain: one product in EUR, a one-line Cart Filled cart | `apps/web/src/lib/api/mock-data.ts`, tests that use the fixture | S | High | Low: tests rely on the 7 products | Demo Mode shows one product and a one-line cart | pending |
+| R14 | R13 design, 2026-11-28 run 10-4 | Demo Mode data differs from the domain | Demo Mode shows 7 products in USD and a 3-line cart that the real product can never show | The fixture predates the one-product catalog and the one-cup cart | Align the fixture with the domain: the seeded product in EUR, a one-cup cart with the BFF's refusals, a one-line Cart Filled cart, and the seeded `ord_demo` | `apps/web/src/lib/api/mock-data.ts`, `apps/web/src/lib/api/expresso-api.ts`, `apps/web/src/components/sections/DevSection.tsx`, `tests/e2e/tests/demo-scenarios.spec.ts` | S | High | Low: only `demo-scenarios.spec.ts` uses Demo Mode | Demo Mode shows one product and a one-line cart | done: [validation](#validation-results-2026-12-06-r14-demo-mode-fixture) |
 | R15 | 2026-11-29 run, 14-3 | The embedded scene stops receiving orders after 30 s without a domain event, or after a BFF restart | A visitor who waits 30 s before Place Order sees no falling cup on the homepage | The `/api/bff` rewrite proxy (Next.js 14.2.35, `experimental.proxyTimeout` 30 s) drops its BFF connection when idle or when the BFF closes, and leaves the browser response open, so the EventSource never errors | Serve the stream from a route handler that ends the browser stream with the BFF stream | `apps/web/app/api/bff/visualization/events/route.ts`, `apps/web/src/lib/api/sse-proxy.ts` | S | High | Low | After 60 s idle, and after a BFF restart, an order drops a cup in the embedded scene without Reload | done: [validation](#validation-results-2026-12-02-r15-stream-proxy) |
 | R16 | 2026-11-29 run, 05-2, 09-4, 03-4, 04-3 | Small UI defects | A second Add says "Please try again" though retrying cannot work; the order lookup starts on a fixture ID that 404s; "There are no food"; "Shopping cart with 1 items" | The card and quick view show one message for every add error; the lookup starts from `getSampleOrderId()`; fixed plural templates | On a 409, say the cart already holds a cup and refetch the cart; start the lookup empty, disabled until an ID is entered; fix the two plurals | `apps/web/src/lib/api/add-to-cart-failure.ts`, `apps/web/src/components/catalog/ProductCard.tsx`, `apps/web/src/components/catalog/ProductQuickView.tsx`, `apps/web/src/components/sections/DevSection.tsx`, `apps/web/src/components/catalog/ProductCatalogGrid.tsx`, `apps/web/src/components/system/AppShell.tsx` | S | High | Low | A rerun of 03, 04, 05, and 09 passes | done: [validation](#validation-results-2026-12-06-r16-small-ui-defects) |
 
@@ -226,3 +226,32 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/orders/does-not-exi
 - e2e: the 9 specs that assert the cart button's name expect "1 item"; on
   the old code 3 of them failed (old name, old empty-category copy), and on
   the new code all 40 tests in the 9 specs pass. e2e does not run in CI.
+
+## Validation results (2026-12-06, R14 Demo Mode fixture)
+
+- R14: done
+  ([design](../superpowers/specs/2026-12-06-uat-r14-demo-fixture-design.md)).
+  Demo Mode holds the seeded Cup of Coffee at 1.80 EUR and the seeded
+  `ord_demo`; its cart refuses a second add (409), a quantity other than 1
+  (400), and a quantity change or removal (409) with the BFF's messages.
+- Browser at `:3000` on the rebuilt image, WEB-UAT-10 on a fresh session:
+  - The banner survives the reload; Catalog shows one card, Cup of Coffee
+    at 1.80 EUR, and the badge "1 product"; the Demo Guide reads "1
+    product, checkout success included" and "The cup pre-added to cart".
+  - Loading State shows 30 skeleton placeholders, then the card; Empty
+    State shows "No products available" and "This browser has not placed
+    any orders yet"; API Error shows "Failed to load products" with Try
+    Again; Cart Filled names the cart button "Shopping cart with 1 item"
+    and the drawer lists Cup of Coffee, "Qty: 1", 1.80 EUR; Checkout Fail
+    shows "An unexpected error occurred. Please try again.".
+  - Happy Path: Add, then a second Add shows "Your cart already holds a
+    cup. Place the order before adding another."; Place Order opens a Hot
+    order at 1.80 EUR and empties the cart. This browser lists only that
+    order; All orders lists it and `ord_demo`, Cold, 5.60 EUR. The lookup
+    of `ord_demo` shows Demo Customer.
+  - Disable removes the banner and Catalog shows the live Cup of Coffee.
+- Vitest: 8 tests in `apps/web/src/lib/api/mock-api.test.ts`, all failing
+  on the old fixture.
+- e2e: `demo-scenarios.spec.ts` checks the product, the second-Add refusal,
+  and the Cart Filled name; its 3 tests fail on the old fixture and pass
+  on the new one.

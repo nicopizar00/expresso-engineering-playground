@@ -27,9 +27,9 @@ not the automated e2e suite (`tests/e2e`).
   - An order is Hot for the cool-down window after it is placed, then Cold
     ([order temperature](../next-steps/order-temperature.md)).
   - The Performance section is simulated and must not imply live telemetry.
-  - Demo Mode reads a web-side fixture (7 products in USD, a 3-line Cart
-    Filled cart) that differs from the domain; aligning it is tracked in
-    [UAT remediation](../next-steps/uat-remediation.md).
+  - Demo Mode reads a web-side fixture that mirrors the live shop: the
+    seeded product, a cart of at most one cup with the BFF's refusals, and
+    the seeded order `ord_demo`.
   - The scene reads `GET /visualization/events` and is never remounted by a
     section switch.
 - Contracts, telemetry, and k6 are outside this plan.
@@ -335,11 +335,13 @@ Expected:
 
 - The banner reads "Demo Mode - Using mock data. Backend not required." and
   survives the reload.
-- Catalog shows the fixture: 7 products priced in USD.
+- Catalog shows the fixture: Cup of Coffee at 1.80 EUR, as in the live
+  shop; the Demo Guide describes Happy Path as "1 product, checkout success
+  included" and Cart Filled as "The cup pre-added to cart".
 - Each scenario shows right after it is picked, with no other action: a
-  loading skeleton, empty lists, an error state with retry, a 3-line cart,
-  "An unexpected error occurred. Please try again.", and the fixture catalog
-  again.
+  loading skeleton, empty lists, an error state with retry, a cart holding
+  the cup alone (1 item, 1.80 EUR), "An unexpected error occurred. Please
+  try again.", and the fixture catalog again.
 - Disable removes the banner and Catalog shows Cup of Coffee again.
 
 Pass criterion: Demo Mode is clearly labeled and every scenario can be
