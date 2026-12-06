@@ -203,7 +203,7 @@ function DemoGuidePanel({
     {
       value: "happy",
       label: "Happy Path",
-      description: "7 products, checkout success included",
+      description: "1 product, checkout success included",
     },
     {
       value: "loading",
@@ -223,7 +223,7 @@ function DemoGuidePanel({
     {
       value: "cart-filled",
       label: "Cart Filled",
-      description: "3 items pre-added to cart",
+      description: "The cup pre-added to cart",
     },
     {
       value: "checkout-failure",

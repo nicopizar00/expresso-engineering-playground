@@ -8,12 +8,16 @@
  * ## Scenario System
  *
  * The mock layer supports scenarios for testing different UI states:
- * - happy: Normal operation with 7 sample products (includes checkout success)
+ * - happy: Normal operation with the one seeded product (includes checkout success)
  * - empty: Empty catalog and orders
  * - loading: Artificial delay (2s) to see loading states
  * - error: Simulate API failures (500/503)
- * - cart-filled: Pre-populated cart for checkout testing
+ * - cart-filled: The cup pre-added to the cart, for checkout testing
  * - checkout-failure: Checkout always fails
+ *
+ * The data mirrors the live shop: the product and the order `ord_demo` that
+ * apps/bff/prisma/seed.ts seeds, and a cart of at most one cup. The mock
+ * client in expresso-api.ts applies the BFF's cart rules.
  *
  * Note: Visualizer configured/missing states are controlled by the
  * NEXT_PUBLIC_VISUALIZER_URL environment variable, not by mock scenarios.
@@ -52,33 +56,7 @@ export function setMockScenario(scenario: MockScenario): void {
   if (scenario === "empty") {
     mockCartItems = [];
   } else if (scenario === "cart-filled") {
-    // Pre-fill cart with sample items from the 7-product catalog
-    mockCartItems = [
-      {
-        itemId: "item_demo_001",
-        productId: "prod_espresso_001",
-        name: "Classic Espresso",
-        unitPrice: money(350),
-        quantity: 2,
-        lineTotal: money(700),
-      },
-      {
-        itemId: "item_demo_002",
-        productId: "prod_latte_001",
-        name: "Vanilla Latte",
-        unitPrice: money(525),
-        quantity: 1,
-        lineTotal: money(525),
-      },
-      {
-        itemId: "item_demo_003",
-        productId: "prod_cookie_001",
-        name: "Chocolate Chip Cookie",
-        unitPrice: money(300),
-        quantity: 3,
-        lineTotal: money(900),
-      },
-    ];
+    mockCartItems = [cupLine("ci_demo_001")];
   } else if (scenario === "happy") {
     mockCartItems = [];
   }
@@ -104,7 +82,7 @@ export function getExtraLatency(): number {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function money(amountMinor: number, currency = "USD"): Money {
+function money(amountMinor: number, currency = "EUR"): Money {
   return { amountMinor, currency };
 }
 
@@ -113,70 +91,30 @@ function generateId(prefix: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Mock Products (aligned with BFF catalog.types.ts)
-// Intentionally simple domain: espresso drinks, food, accessories
+// Mock Products: the one product apps/bff/prisma/seed.ts seeds
 // ---------------------------------------------------------------------------
 
-const FULL_PRODUCT_CATALOG: Product[] = [
-  {
-    productId: "prod_espresso_001",
-    sku: "ESP-001",
-    name: "Classic Espresso",
-    description:
-      "Rich, bold single-shot espresso made from premium Arabica beans.",
-    category: "drink",
-    price: money(350),
-  },
-  {
-    productId: "prod_latte_001",
-    sku: "LAT-001",
-    name: "Vanilla Latte",
-    description: "Smooth espresso with steamed milk and a hint of vanilla.",
-    category: "drink",
-    price: money(525),
-  },
-  {
-    productId: "prod_water_001",
-    sku: "WAT-001",
-    name: "Sparkling Water",
-    description: "Refreshing sparkling mineral water, 500ml bottle.",
-    category: "drink",
-    price: money(250),
-  },
-  {
-    productId: "prod_cookie_001",
-    sku: "COO-001",
-    name: "Chocolate Chip Cookie",
-    description: "Warm, gooey chocolate chip cookie made with real butter.",
-    category: "food",
-    price: money(300),
-  },
-  {
-    productId: "prod_sandwich_001",
-    sku: "SAN-001",
-    name: "Turkey Sandwich",
-    description: "Fresh turkey, lettuce, tomato on artisan bread.",
-    category: "food",
-    price: money(850),
-  },
-  {
-    productId: "prod_notebook_001",
-    sku: "NOT-001",
-    name: "Expresso Notebook",
-    description:
-      "A5 lined notebook with soft-touch cover and Expresso branding.",
-    category: "accessory",
-    price: money(1200),
-  },
-  {
-    productId: "prod_backpack_001",
-    sku: "BAC-001",
-    name: "Expresso Backpack",
-    description: "Water-resistant backpack with padded laptop sleeve.",
-    category: "accessory",
-    price: money(4500),
-  },
-];
+const CUP_OF_COFFEE: Product = {
+  productId: "prod_espresso",
+  sku: "SKU-ESP-01",
+  name: "Cup of Coffee",
+  description: "The one orderable product in this slice.",
+  category: "drink",
+  price: money(180),
+};
+
+const FULL_PRODUCT_CATALOG: Product[] = [CUP_OF_COFFEE];
+
+function cupLine(itemId: string): CartItem {
+  return {
+    itemId,
+    productId: CUP_OF_COFFEE.productId,
+    name: CUP_OF_COFFEE.name,
+    unitPrice: CUP_OF_COFFEE.price,
+    quantity: 1,
+    lineTotal: CUP_OF_COFFEE.price,
+  };
+}
 
 export function getMockProducts(): Product[] {
   if (shouldSimulateEmpty()) {
@@ -216,58 +154,19 @@ export function getMockCart(): Cart {
   return buildMockCart();
 }
 
-export function addMockCartItem(productId: string, quantity: number): Cart {
+// Adds the one line the cart may hold. The mock client checks the BFF's rules
+// (quantity 1, an empty cart, a known product) before calling this.
+export function addMockCartItem(productId: string): Cart {
   const product = FULL_PRODUCT_CATALOG.find((p) => p.productId === productId);
   if (!product) {
     throw new Error(`Product not found: ${productId}`);
   }
-
-  const existingIdx = mockCartItems.findIndex(
-    (item) => item.productId === productId,
-  );
-  if (existingIdx >= 0) {
-    const existing = mockCartItems[existingIdx]!;
-    const nextQuantity = existing.quantity + quantity;
-    mockCartItems[existingIdx] = {
-      ...existing,
-      quantity: nextQuantity,
-      lineTotal: money(existing.unitPrice.amountMinor * nextQuantity),
-    };
-  } else {
-    mockCartItems.push({
-      itemId: generateId("item"),
-      productId: product.productId,
-      name: product.name,
-      unitPrice: product.price,
-      quantity,
-      lineTotal: money(product.price.amountMinor * quantity),
-    });
-  }
-
+  mockCartItems = [cupLine(generateId("ci"))];
   return buildMockCart();
 }
 
-export function updateMockCartItem(itemId: string, quantity: number): Cart {
-  const idx = mockCartItems.findIndex((item) => item.itemId === itemId);
-  if (idx < 0) {
-    throw new Error(`Cart item not found: ${itemId}`);
-  }
-  const existing = mockCartItems[idx]!;
-  mockCartItems[idx] = {
-    ...existing,
-    quantity,
-    lineTotal: money(existing.unitPrice.amountMinor * quantity),
-  };
-  return buildMockCart();
-}
-
-export function removeMockCartItem(itemId: string): Cart {
-  const exists = mockCartItems.some((item) => item.itemId === itemId);
-  if (!exists) {
-    throw new Error(`Cart item not found: ${itemId}`);
-  }
-  mockCartItems = mockCartItems.filter((item) => item.itemId !== itemId);
-  return buildMockCart();
+export function hasMockCartItem(itemId: string): boolean {
+  return mockCartItems.some((item) => item.itemId === itemId);
 }
 
 function clearMockCart(): void {
@@ -298,30 +197,31 @@ const mockOrders: Map<string, StoredMockOrder> = new Map();
 // stand-in for the BFF's per-`sid` ownership. The sample order is nobody's.
 const myMockOrderIds = new Set<string>();
 
-// Pre-populate a sample order for order lookup testing (uses 7-product catalog)
+// The order apps/bff/prisma/seed.ts seeds, so a lookup of `ord_demo` works in
+// both modes. Its two lines predate the one-cup cart.
 const sampleOrder: StoredMockOrder = {
-  orderId: "ord_sample_001",
+  orderId: "ord_demo",
   customerName: "Demo Customer",
   owner: null,
   lines: [
     {
-      productId: "prod_espresso_001",
-      name: "Classic Espresso",
+      productId: "prod_espresso",
+      name: "Espresso",
       quantity: 2,
-      unitPrice: money(350),
-      lineTotal: money(700),
+      unitPrice: money(180),
+      lineTotal: money(360),
     },
     {
-      productId: "prod_cookie_001",
-      name: "Chocolate Chip Cookie",
+      productId: "prod_cookie",
+      name: "Cookie",
       quantity: 1,
-      unitPrice: money(300),
-      lineTotal: money(300),
+      unitPrice: money(200),
+      lineTotal: money(200),
     },
   ],
-  total: money(1000),
-  placedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(), // 30 min ago
-  updatedAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(), // 15 min ago
+  total: money(560),
+  placedAt: "2026-05-14T12:00:00.000Z",
+  updatedAt: "2026-05-14T12:00:00.000Z",
 };
 mockOrders.set(sampleOrder.orderId, sampleOrder);
 
@@ -402,14 +302,6 @@ export function getMyMockOrders(): { items: Order[]; nextCursor: null } {
       .sort(newestFirst)
       .map(withTemperature),
   };
-}
-
-/**
- * Get the sample order ID for testing order lookup.
- * Use this in the Demo Guide to help reviewers test the order detail page.
- */
-export function getSampleOrderId(): string {
-  return "ord_sample_001";
 }
 
 // ---------------------------------------------------------------------------
