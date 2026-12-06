@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Product, ProductCategory, formatMoney } from "@/lib/api/expresso-api";
 import { useCart } from "@/components/cart/CartProvider";
+import { addToCartFailure } from "@/lib/api/add-to-cart-failure";
 
 interface ProductCardProps {
   product: Product;
@@ -51,7 +52,7 @@ const categoryConfig: Record<
 };
 
 export function ProductCard({ product, onQuickView }: ProductCardProps) {
-  const { addItem } = useCart();
+  const { addItem, refreshCart } = useCart();
   const [isAdding, setIsAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,8 +70,10 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
       await addItem({ productId: product.productId, quantity: 1 });
       setJustAdded(true);
       setTimeout(() => setJustAdded(false), 1500);
-    } catch {
-      setError("Could not add to cart. Please try again.");
+    } catch (err) {
+      const failure = addToCartFailure(err);
+      setError(failure.message);
+      if (failure.refreshCart) refreshCart();
     } finally {
       setIsAdding(false);
     }
