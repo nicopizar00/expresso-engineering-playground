@@ -54,7 +54,7 @@
 | R13 | 2026-11-28 run, drift register | The UAT plan describes an earlier product | The next run reports the same 13 drifts | The plan predates the one-product catalog, the one-line cart, the rail layout, and the cup scene | Rewrite WEB-UAT-01 to WEB-UAT-14 | `docs/uat/web-app-uat.md` | M | High | Low | The next run reports no plan drift | done: [2026-11-29 run](../uat/web-app-uat-run-2026-11-29.md) |
 | R14 | R13 design, 2026-11-28 run 10-4 | Demo Mode data differs from the domain | Demo Mode shows 7 products in USD and a 3-line cart that the real product can never show | The fixture predates the one-product catalog and the one-cup cart | Align the fixture with the domain: one product in EUR, a one-line Cart Filled cart | `apps/web/src/lib/api/mock-data.ts`, tests that use the fixture | S | High | Low: tests rely on the 7 products | Demo Mode shows one product and a one-line cart | pending |
 | R15 | 2026-11-29 run, 14-3 | The embedded scene stops receiving orders after 30 s without a domain event, or after a BFF restart | A visitor who waits 30 s before Place Order sees no falling cup on the homepage | The `/api/bff` rewrite proxy (Next.js 14.2.35, `experimental.proxyTimeout` 30 s) drops its BFF connection when idle or when the BFF closes, and leaves the browser response open, so the EventSource never errors | Serve the stream from a route handler that ends the browser stream with the BFF stream | `apps/web/app/api/bff/visualization/events/route.ts`, `apps/web/src/lib/api/sse-proxy.ts` | S | High | Low | After 60 s idle, and after a BFF restart, an order drops a cup in the embedded scene without Reload | done: [validation](#validation-results-2026-12-02-r15-stream-proxy) |
-| R16 | 2026-11-29 run, 05-2, 09-4, 03-4, 04-3 | Small UI defects | A second Add says "Please try again" though retrying cannot work; the order lookup starts on a fixture ID that 404s; "There are no food"; "Shopping cart with 1 items" | One message for every add error; the card starts from `getSampleOrderId()`; fixed plural templates | Explain the one-cup rule or disable Add; start the lookup empty; fix the two plurals | `apps/web/src/components/catalog/ProductCard.tsx`, `apps/web/src/components/sections/DevSection.tsx`, `apps/web/src/components/catalog/ProductCatalogGrid.tsx`, `apps/web/src/components/system/AppShell.tsx` | S | High | Low | A rerun of 03, 04, 05, and 09 passes | pending |
+| R16 | 2026-11-29 run, 05-2, 09-4, 03-4, 04-3 | Small UI defects | A second Add says "Please try again" though retrying cannot work; the order lookup starts on a fixture ID that 404s; "There are no food"; "Shopping cart with 1 items" | The card and quick view show one message for every add error; the lookup starts from `getSampleOrderId()`; fixed plural templates | On a 409, say the cart already holds a cup and refetch the cart; start the lookup empty, disabled until an ID is entered; fix the two plurals | `apps/web/src/lib/api/add-to-cart-failure.ts`, `apps/web/src/components/catalog/ProductCard.tsx`, `apps/web/src/components/catalog/ProductQuickView.tsx`, `apps/web/src/components/sections/DevSection.tsx`, `apps/web/src/components/catalog/ProductCatalogGrid.tsx`, `apps/web/src/components/system/AppShell.tsx` | S | High | Low | A rerun of 03, 04, 05, and 09 passes | done: [validation](#validation-results-2026-12-06-r16-small-ui-defects) |
 
 ## Prioritized implementation order
 
@@ -195,3 +195,34 @@ curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/orders/does-not-exi
   the same way (row 3 to row 52) without Reload.
 - Vitest: 10 tests in `apps/web/src/lib/api/sse-proxy.test.ts`; removing
   the abort listener or the stream's `cancel` each fails one of them.
+
+## Validation results (2026-12-06, R16 small UI defects)
+
+- R16: done
+  ([design](../superpowers/specs/2026-12-06-uat-r16-small-ui-defects-design.md)).
+  A refused Add explains the one-cup rule and refetches the cart; Add stays
+  enabled, and the BFF decides what the cart holds.
+- Browser at `:3000` on the rebuilt image, each check on a fresh session:
+  - WEB-UAT-03: tabs All 1, Drinks 1, Food 0, Accessories 0; Food and
+    Accessories read "The catalog has no food right now." and "The catalog
+    has no accessories right now."; "View all products" returns to All.
+  - WEB-UAT-04: Add to Cart in quick view closes the dialog; the cart
+    button's name goes from "Shopping cart with 0 items" to "Shopping cart
+    with 1 item".
+  - WEB-UAT-05: the second Add shows "Your cart already holds a cup. Place
+    the order before adding another." inside the card; the name stays
+    "Shopping cart with 1 item" and Add is enabled again. In quick view the
+    same refusal keeps the dialog open with the same message.
+  - A cup added through `POST /api/bff/cart/items` (201) while the page
+    showed "0 items": the card's Add shows the same message and the name
+    becomes "Shopping cart with 1 item" without a reload.
+  - WEB-UAT-09: the empty drawer and Browse Products pass; the lookup's
+    Order ID starts empty with `GET /orders/:id` disabled, and stays
+    disabled for spaces; " does-not-exist " requests
+    `/api/bff/orders/does-not-exist` and shows ERROR (404); `ord_demo`
+    shows OK with the order; `/orders/does-not-exist` returns 404.
+- Vitest: 3 tests in `apps/web/src/lib/api/add-to-cart-failure.test.ts`
+  (409, 500, network error).
+- e2e: the 9 specs that assert the cart button's name expect "1 item"; on
+  the old code 3 of them failed (old name, old empty-category copy), and on
+  the new code all 40 tests in the 9 specs pass. e2e does not run in CI.
