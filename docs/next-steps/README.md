@@ -40,9 +40,10 @@ git grep -n "TODO(next-steps/"
     phones and tablets; remaining: checkout in the cart drawer on phones,
     camera framing for the band, and scene cost on low-end phones.
 11. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
-    with its BFF stream, so the scene reconnects; remaining: a heartbeat and
-    watchdog with the Phase 3 contract work, a truthful status line, and
-    removing the stream route once Next.js fixes its rewrite proxy.
+    with its BFF stream, so the scene reconnects, and the visitor's own cup
+    drops without the stream; remaining: a heartbeat and watchdog with the
+    Phase 3 contract work, and removing the stream route once Next.js fixes
+    its rewrite proxy.
 
 ## Done
 

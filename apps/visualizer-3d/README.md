@@ -72,7 +72,9 @@ The contract carries **meaning**, not representation. Mesh / colour / layout
 choices are owned by the visualizer (`objects/scene-meshes.js`,
 `layout/render.js`). If the BFF is unreachable, `fallback.js`'s
 `FALLBACK_SCENE` keeps the room renderable — the network failure surfaces
-in the HUD as `offline · N mock objects`.
+in the HUD as `offline · N mock objects`, and a label over the stage reads
+"Sample scene · live data unavailable" (in embed mode too, where the HUD is
+hidden) until a real snapshot replaces it.
 
 ### Refresh behavior
 

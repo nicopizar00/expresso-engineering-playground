@@ -63,4 +63,4 @@ When the web server is unavailable, the browser cannot load the workspace or eit
 
 The iframe shows an error with a retry action on an iframe error event or after 12 seconds without a load event. Proxy HTTP failures can still fire a load event, so this indicator does not prove visualizer health. The standalone link only helps when its configured address is reachable from the browser.
 
-A failed scene-data connection prevents live updates even when the iframe loads. The transport shows a fallback scene on an initial fetch failure and retains existing scene objects on later fetch failures.
+A failed scene-data connection prevents live updates even when the iframe loads. The transport shows a fallback scene, labelled "Sample scene · live data unavailable", on an initial fetch failure and retains existing scene objects on later fetch failures.
