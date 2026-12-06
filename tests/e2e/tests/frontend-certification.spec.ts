@@ -78,7 +78,8 @@ test("certifies catalog, cart CRUD, checkout, and my orders", async ({
   await expect(dialog).toBeHidden();
 
   const cartButton = page.getByRole("button", {
-    name: "Shopping cart with 1 items",
+    name: "Shopping cart with 1 item",
+    exact: true,
   });
   await expect(cartButton).toBeVisible();
   await cartButton.click();

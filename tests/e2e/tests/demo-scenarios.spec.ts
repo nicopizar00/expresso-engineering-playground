@@ -33,7 +33,7 @@ test.describe("Demo Guide scenarios", () => {
 
     await pickScenario(page, "Cart Filled");
     await expect(
-      page.getByRole("button", { name: /Shopping cart with [1-9]\d* items/ }),
+      page.getByRole("button", { name: /Shopping cart with [1-9]\d* items?/ }),
     ).toBeVisible();
 
     await pickScenario(page, "Happy Path");

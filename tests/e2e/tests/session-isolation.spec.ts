@@ -30,14 +30,14 @@ test.describe("Session isolation (real BFF)", () => {
       // Session A adds the one product.
       await storefrontA.addProductToCart("Cup of Coffee");
       await expect(storefrontA.cartButton()).toHaveAccessibleName(
-        "Shopping cart with 1 items",
+        "Shopping cart with 1 item",
       );
 
       // Session B is a completely independent browser context — this
       // would 409 today if the cart were still a single global singleton.
       await storefrontB.addProductToCart("Cup of Coffee");
       await expect(storefrontB.cartButton()).toHaveAccessibleName(
-        "Shopping cart with 1 items",
+        "Shopping cart with 1 item",
       );
 
       // Session A checks out independently.

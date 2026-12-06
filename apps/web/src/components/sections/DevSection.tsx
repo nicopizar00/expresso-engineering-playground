@@ -36,7 +36,6 @@ import {
   setDemoMode,
   getMockScenario,
   setMockScenario,
-  getSampleOrderId,
   type MockScenario,
 } from "@/lib/api/expresso-api";
 
@@ -140,16 +139,18 @@ function Card({
 function ActionButton({
   onClick,
   loading,
+  disabled = false,
   children,
 }: {
   onClick: () => void;
   loading: boolean;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
-      disabled={loading}
+      disabled={loading || disabled}
       className="flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
       style={{
         backgroundColor: "var(--primary)",
@@ -953,7 +954,9 @@ function CheckoutCard() {
 
 function OrderLookupCard() {
   const { result, loading, call } = useApiCall();
-  const [orderId, setOrderId] = useState(getSampleOrderId());
+  // Starts empty: the Demo Mode sample ID does not exist on the live BFF.
+  const [orderId, setOrderId] = useState("");
+  const trimmedId = orderId.trim();
 
   return (
     <Card title="Order - Lookup">
@@ -967,6 +970,7 @@ function OrderLookupCard() {
         <input
           value={orderId}
           onChange={(e) => setOrderId(e.target.value)}
+          placeholder="Paste an order ID"
           className="w-full px-2 py-1.5 rounded text-xs border"
           style={{
             backgroundColor: "var(--background)",
@@ -976,8 +980,9 @@ function OrderLookupCard() {
         />
       </div>
       <ActionButton
-        onClick={() => call(() => expressoApi.getOrderById(orderId))}
+        onClick={() => call(() => expressoApi.getOrderById(trimmedId))}
         loading={loading}
+        disabled={trimmedId === ""}
       >
         GET /orders/:id
       </ActionButton>

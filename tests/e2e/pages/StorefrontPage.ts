@@ -34,7 +34,7 @@ export class StorefrontPage {
 
   cartButton(): Locator {
     return this.page.getByRole("button", {
-      name: /Shopping cart with \d+ items/,
+      name: /Shopping cart with \d+ items?/,
     });
   }
 

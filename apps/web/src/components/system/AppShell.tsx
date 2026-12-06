@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { countLabel } from "@/lib/format/count-label";
 import { AccountControl } from "@/components/auth/AccountControl";
 import { HealthBadge } from "./HealthBadge";
 import { CartDrawer } from "@/components/cart/CartDrawer";
@@ -195,7 +196,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 onClick={openCartDrawer}
                 className="relative flex items-center justify-center w-10 h-10 rounded-md transition-colors tone-secondary"
-                aria-label={`Shopping cart with ${itemCount} items`}
+                aria-label={`Shopping cart with ${countLabel(itemCount, "item")}`}
               >
                 <ShoppingCart className="h-5 w-5" />
                 {itemCount > 0 && (
