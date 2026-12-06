@@ -65,12 +65,12 @@ export function createRainRenderer({ rainGroup }) {
     rainGroup.add(group);
   }
 
-  // The first snapshot after connect (or reconnect) seeds the "already
-  // seen" set without spawning cups — otherwise every page load or SSE
-  // reconnect would rain the entire recentOrders history at once instead
-  // of only newly placed orders. Reconnect dedup falls out of this for
-  // free: seenOrderIds already holds prior ids, so a repeated snapshot
-  // spawns nothing new.
+  // The first snapshot after a page load seeds the "already seen" set
+  // without spawning cups — otherwise every page load would rain the entire
+  // recentOrders history at once instead of only newly placed orders. The
+  // baseline is seeded once per page load: a snapshot after an SSE
+  // reconnect spawns cups for orders placed while disconnected, and
+  // seenOrderIds keeps it from repeating the ones already rained.
   function handleScene(scene) {
     const orders = scene?.recentOrders ?? [];
     if (!hasBaseline) {
@@ -83,6 +83,16 @@ export function createRainRenderer({ rainGroup }) {
       rememberSeen(order.orderId);
       pendingOrderIds.push(order.orderId);
     }
+  }
+
+  // The visitor's own order, posted in by the Web App the moment Place Order
+  // succeeds, so its cup drops without waiting for a snapshot to carry it.
+  // A snapshot that later carries the same id (or the baseline that seeds
+  // it) finds it already seen, so the cup drops once.
+  function noteOrderPlaced(orderId) {
+    if (seenOrderIds.has(orderId)) return;
+    rememberSeen(orderId);
+    pendingOrderIds.push(orderId);
   }
 
   function tick(now) {
@@ -108,5 +118,5 @@ export function createRainRenderer({ rainGroup }) {
     }
   }
 
-  return { handleScene, tick };
+  return { handleScene, noteOrderPlaced, tick };
 }

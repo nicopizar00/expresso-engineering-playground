@@ -5,6 +5,10 @@ import useSWR from "swr";
 import { ExternalLink, RefreshCw, XCircle, Layers } from "lucide-react";
 import { useCart } from "../cart/CartProvider";
 import { expressoApi, Product, ProductsResponse } from "@/lib/api/expresso-api";
+import {
+  ORDER_PLACED_MESSAGE,
+  orderToAnnounce,
+} from "@/lib/visualizer/order-placed";
 
 const EMBED_PATH = "/viz/index.html";
 const STANDALONE_URL = process.env.NEXT_PUBLIC_VISUALIZER_URL || "";
@@ -143,6 +147,7 @@ export function VisualizerEmbed({
     setSelection(null);
   }, [cart, productsData, justPlacedOrderId]);
 
+  // The selection is state: it is replayed on every load and ready ping.
   const sendSelection = useCallback(() => {
     iframeRef.current?.contentWindow?.postMessage(
       { type: "expresso:visualizer-selection", selection },
@@ -167,6 +172,22 @@ export function VisualizerEmbed({
     sendSelection();
     return () => window.removeEventListener("message", handleReady);
   }, [sendSelection]);
+
+  // The placed order is an event: it is sent once, so a reloaded iframe never
+  // drops the visitor's cup a second time.
+  const lastAnnouncedOrderIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const orderId = orderToAnnounce(
+      justPlacedOrderId,
+      lastAnnouncedOrderIdRef.current,
+    );
+    if (!orderId) return;
+    lastAnnouncedOrderIdRef.current = orderId;
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: ORDER_PLACED_MESSAGE, orderId },
+      window.location.origin,
+    );
+  }, [justPlacedOrderId]);
 
   const handleLoad = useCallback(() => {
     setIframeStatus("loaded");

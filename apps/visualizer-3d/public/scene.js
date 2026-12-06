@@ -24,6 +24,7 @@ import { createRainRenderer } from "./layout/rain-render.js";
 const stage     = document.getElementById("stage");
 const statusEl  = document.getElementById("status");
 const reloadBtn = document.getElementById("reload");
+const sampleLabel = document.getElementById("sample-scene");
 
 // Three.js scene bootstrap
 const scene = new THREE.Scene();
@@ -75,6 +76,9 @@ const rainRenderer = createRainRenderer({ rainGroup });
 const transport = initTransport({
   onScene(sceneData) {
     renderScene(sceneData);
+    // The offline fallback scene draws mock objects; say so, in embed mode
+    // too, until a real snapshot replaces it.
+    if (sampleLabel) sampleLabel.hidden = sceneData !== FALLBACK_SCENE;
     // The offline/mock fallback scene (identity check — transport.js passes
     // this exact object) must never seed or perturb the rain baseline: it
     // always has an empty recentOrders, so treating it as a real snapshot
@@ -103,14 +107,28 @@ window.addEventListener("resize", onResize);
 onResize();
 
 // Selection bridge — the Web App (parent window, same-origin through the
-// /viz proxy) posts the current catalog selection / just-placed order in;
-// this is the only source of the foreground hero (see layout/render.js).
-// Standalone (no parent window) never receives this and stays hero-less.
+// /viz proxy) posts two messages in:
+//   • expresso:visualizer-selection — the current catalog selection /
+//     just-placed order; state, replayed on every load and ready ping; the
+//     only source of the foreground hero (see layout/render.js).
+//   • expresso:visualizer-order-placed — the visitor's placed order ID; an
+//     event, sent once, that drops the visitor's own rain cup without
+//     waiting for the stream (see layout/rain-render.js).
+// Standalone (no parent window) never receives either and stays hero-less.
 window.addEventListener("message", (event) => {
   if (window.parent === window || event.source !== window.parent ||
-      event.origin !== window.location.origin ||
-      event.data?.type !== "expresso:visualizer-selection") return;
-  setSelection(event.data.selection);
+      event.origin !== window.location.origin) return;
+  if (event.data?.type === "expresso:visualizer-selection") {
+    setSelection(event.data.selection);
+  } else if (event.data?.type === "expresso:visualizer-order-placed") {
+    const orderId = event.data.orderId;
+    if (typeof orderId !== "string" || orderId === "") return;
+    try {
+      rainRenderer.noteOrderPlaced(orderId);
+    } catch {
+      // Rain is decorative; a failure here must never break the bridge.
+    }
+  }
 });
 if (window.parent !== window) {
   window.parent.postMessage({ type: "expresso:visualizer-ready" }, window.location.origin);

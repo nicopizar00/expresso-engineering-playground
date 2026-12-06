@@ -4,7 +4,8 @@ Status: open. The homepage scene's stream ends when its BFF stream ends, so
 the scene reconnects after a quiet spell or a BFF restart; the items below
 are what that fix deliberately left out.
 
-Spec: [`docs/superpowers/specs/2026-12-02-uat-r15-viz-stream-proxy-design.md`](../superpowers/specs/2026-12-02-uat-r15-viz-stream-proxy-design.md)
+Specs: [`docs/superpowers/specs/2026-12-02-uat-r15-viz-stream-proxy-design.md`](../superpowers/specs/2026-12-02-uat-r15-viz-stream-proxy-design.md),
+[`docs/superpowers/specs/2026-12-06-sse-liveness-own-cup-design.md`](../superpowers/specs/2026-12-06-sse-liveness-own-cup-design.md)
 
 Anchors: `git grep -n "TODO(next-steps/sse-liveness)"`
 
@@ -16,9 +17,19 @@ Anchors: `git grep -n "TODO(next-steps/sse-liveness)"`
   errors it when the BFF stream fails, and aborts the BFF request when the
   browser leaves.
 - The logic and its tests live in `apps/web/src/lib/api/sse-proxy.ts`.
-- WEB-UAT-14 in the [web app UAT plan](../uat/web-app-uat.md) waits 35 s
-  after Add before Place Order, which a stream that dies after 30 s quiet
-  fails.
+- The visitor's own cup drops without the stream. When Place Order
+  succeeds, `VisualizerEmbed` posts `expresso:visualizer-order-placed` with
+  the order ID into the scene once (`apps/web/src/lib/visualizer/order-placed.ts`
+  decides when), and the rain renderer drops the cup unless it has seen the
+  ID. A stream frame can leave the order out: the BFF coalesces changes for
+  50 ms and lists only the 10 newest orders.
+- While the scene draws its offline fallback scene, a label over the stage
+  reads "Sample scene · live data unavailable", in the embedded and the
+  standalone scene.
+- WEB-UAT-14 in the [web app UAT plan](../uat/web-app-uat.md) checks the
+  stream itself: after 35 s quiet, an order placed in a second browser
+  window drops a cup in the first window's embedded scene, which a stream
+  that dies after 30 s quiet fails.
 
 ## Open follow-ups
 
@@ -32,14 +43,16 @@ Anchors: `git grep -n "TODO(next-steps/sse-liveness)"`
   Phase 3 contract work, together with event IDs and `Last-Event-ID`
   resume. Trigger: the first proxy between the browser and the BFF that is
   not the web app, such as an ingress or the Phase 3 broker gateway.
-- **A truthful status line.** The visualizer status keeps its last
-  `live (sse)` text while no frames arrive. It should say when it is
-  reconnecting, or show the age of the last frame.
-- **The visitor's own cup without the stream.** The page already posts the
-  Add selection to the scene. Posting the placed order's ID as well, and
-  adding it to the rain's seen order IDs, would drop the visitor's own cup
-  without waiting for the stream; the stream would carry other visitors'
-  orders.
+  The visitor's own cup no longer shows that the stream is alive, so
+  detecting a dead stream belongs to this item. Ideas that only make sense
+  next to a heartbeat:
+  - The age of the last frame in the status line. Without a heartbeat, a
+    healthy quiet stream reads as stale.
+  - An order-echo probe: reconnect when the stream has not carried the
+    visitor's order within a few seconds. Under a checkout burst the stream
+    can leave the order out, so the probe needs the heartbeat to tell the
+    two apart.
+  - An order-to-scene timing metric for the k6 `browser-purchase` scenario.
 - **The other `/api/bff/*` rewrites.** The rewrite proxy leaves the browser
   response open whenever the BFF connection drops mid-response, not only for
   streams. Ordinary requests finish in well under 30 s, so no case is known;

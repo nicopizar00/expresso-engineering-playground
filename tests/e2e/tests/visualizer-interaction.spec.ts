@@ -53,6 +53,7 @@ declare global {
         rain: Snapshot["rain"];
       };
       angles: () => Array<NonNullable<Snapshot["hero"]>["bounds"]>;
+      simulateOrderPlaced: () => { placed: string[]; early: string[] };
     };
   }
 }
@@ -66,10 +67,20 @@ async function installScene(
     delayScene?: boolean;
     delayAdd?: boolean;
     checkoutProduct?: typeof product;
+    // The scene data keeps the orders that existed at install, as a stream
+    // that never delivers the next frame would.
+    freezeScene?: boolean;
+    // The scene data answers 503 until restoreScene() is called.
+    sceneDown?: boolean;
   } = {},
 ) {
+  let sceneIsDown = Boolean(options.sceneDown);
+  const restoreScene = () => {
+    sceneIsDown = false;
+  };
   let cartProduct: typeof product | null = null;
   const orders = [makeOrder("ord_before_load", product)];
+  const sceneOrders = options.freezeScene ? [...orders] : orders;
   // Orders this test placed through the mocked checkout — what
   // GET /orders?owner=session returns, mirroring the BFF's session scope.
   const sessionOrderIds = new Set<string>();
@@ -89,15 +100,15 @@ async function installScene(
       { ...product, status: "ok" },
       { ...secondProduct, status: "ok", assetConfig: { bodyH: 0.42 } },
     ],
-    recentOrders: orders.map((order) => ({
+    recentOrders: sceneOrders.map((order) => ({
       ...order,
       vizStatus: "ok",
       lineCount: 1,
     })),
     orderAggregates: {
-      totalCount: orders.length,
+      totalCount: sceneOrders.length,
       olderCount: 20,
-      temperatureCounts: { hot: orders.length, cold: 0 },
+      temperatureCounts: { hot: sceneOrders.length, cold: 0 },
     },
     cart: null,
     latestActivityAt: Date.parse(timestamp),
@@ -132,6 +143,8 @@ async function installScene(
       return json({ status: "ok", checks: { db: "ok" } });
     if (endpoint === "/products")
       return json({ items: [product, secondProduct] });
+    if (endpoint.startsWith("/visualization") && sceneIsDown)
+      return json({ message: "Service Unavailable" }, 503);
     if (endpoint === "/visualization") return json({ scene: scene() });
     if (endpoint === "/visualization/events") {
       return route.fulfill({
@@ -182,7 +195,7 @@ async function installScene(
     if (order) return json(order);
     return json({ message: "Unknown test endpoint" }, 404);
   });
-  return { releaseScene, releaseAdd };
+  return { releaseScene, releaseAdd, restoreScene };
 }
 
 function makeOrder(orderId: string, selected: typeof product) {
@@ -336,6 +349,91 @@ test("failed checkout keeps the selected cup at medium distance", async ({
   expect(after.uuid).toBe(before.uuid);
 });
 
+test("the visitor's own cup drops without the stream", async ({ page }) => {
+  await installScene(page, { freezeScene: true });
+  await page.goto("/");
+  const frame = await sceneFrame(page);
+  await page
+    .getByRole("button", { name: `Add ${product.name} to cart` })
+    .click();
+  await expect
+    .poll(async () => (await snapshot(frame)).hero?.phase)
+    .toBe("selected");
+  await page.getByRole("button", { name: "Place Order", exact: true }).click();
+  await expect
+    .poll(async () => (await snapshot(frame)).rain.map((cup) => cup.id))
+    .toEqual(["ord_viz_placed"]);
+});
+
+test("a reloaded scene does not drop the placed cup again", async ({
+  page,
+}) => {
+  await installScene(page, { freezeScene: true });
+  await page.goto("/");
+  let frame = await sceneFrame(page);
+  await page
+    .getByRole("button", { name: `Add ${product.name} to cart` })
+    .click();
+  await expect
+    .poll(async () => (await snapshot(frame)).hero?.phase)
+    .toBe("selected");
+  await page.getByRole("button", { name: "Place Order", exact: true }).click();
+  await expect.poll(async () => (await snapshot(frame)).rain.length).toBe(1);
+  await page.getByRole("button", { name: "Reload visualizer" }).click();
+  frame = await sceneFrame(page);
+  await page.waitForTimeout(500);
+  expect((await snapshot(frame)).rain).toEqual([]);
+});
+
+test("the offline scene is labelled as a sample until live data arrives", async ({
+  page,
+}) => {
+  const { restoreScene } = await installScene(page, { sceneDown: true });
+  await page.goto("/");
+  await sceneFrame(page);
+  const label = page
+    .frameLocator('[data-testid="visualizer-iframe"]')
+    .locator("#sample-scene");
+  await expect(label).toBeVisible();
+  await expect(label).toHaveText("Sample scene · live data unavailable");
+  restoreScene();
+  await expect(label).toBeHidden({ timeout: 5000 });
+});
+
+test("a placed order rains once, before or after the first snapshot", async ({
+  page,
+}) => {
+  await installScene(page);
+  await page.goto("/");
+  const frame = await sceneFrame(page);
+  const result = await frame.evaluate(() =>
+    window.__visualizerTest.simulateOrderPlaced(),
+  );
+  expect(result.placed).toEqual(["placed"]);
+  expect(result.early).toEqual(["early"]);
+});
+
+test("ignores a malformed order-placed message", async ({ page }) => {
+  await installScene(page);
+  await page.goto("/");
+  const frame = await sceneFrame(page);
+  await page.evaluate(() => {
+    const target = document.querySelector<HTMLIFrameElement>(
+      '[data-testid="visualizer-iframe"]',
+    )!.contentWindow!;
+    const type = "expresso:visualizer-order-placed";
+    for (const message of [
+      { type },
+      { type, orderId: 42 },
+      { type, orderId: "" },
+    ]) {
+      target.postMessage(message, window.location.origin);
+    }
+  });
+  await page.waitForTimeout(500);
+  expect((await snapshot(frame)).rain).toEqual([]);
+});
+
 test("rain persists in distant stacks, deduplicates orders, and recycles at its cap", async ({
   page,
 }) => {
@@ -481,6 +579,22 @@ window.__visualizerTest = {
     for (let now = finish + 100; now <= finish + 5000; now += 100) rain.tick(now);
     renderer.render(scene, camera);
     return { baseline, count: landedCount, deduped: group.children.length, disposed, rain: inspectRain(group) };
+  },
+  simulateOrderPlaced() {
+    const cupIds = (group) => group.children.map(cup => cup.userData.orderId);
+    // Noted after the first snapshot, then carried by the next one.
+    const after = new THREE.Group();
+    const a = createRainRenderer({ rainGroup: after });
+    a.handleScene({ recentOrders: [{ orderId: 'old' }] });
+    a.noteOrderPlaced('placed');
+    a.handleScene({ recentOrders: [{ orderId: 'placed' }, { orderId: 'old' }] });
+    // Noted before the first snapshot, which also carries it.
+    const before = new THREE.Group();
+    const b = createRainRenderer({ rainGroup: before });
+    b.noteOrderPlaced('early');
+    b.handleScene({ recentOrders: [{ orderId: 'early' }, { orderId: 'old' }] });
+    for (const now of [0, 200, 400]) { a.tick(now); b.tick(now); }
+    return { placed: cupIds(after), early: cupIds(before) };
   },
 };
 `;

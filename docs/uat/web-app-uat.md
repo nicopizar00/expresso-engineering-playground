@@ -441,6 +441,9 @@ Steps:
 2. Wait 35 s without touching the page, then place the order as Guest.
 3. Watch the embedded stage and the standalone tab.
 4. Click Reload in the stage header.
+5. Wait 35 s without touching the page. In a second browser window (a
+   private window, so it has its own cart), add the cup and place the order.
+6. Watch the first window's embedded stage.
 
 Expected:
 
@@ -448,12 +451,16 @@ Expected:
   embedded scene, without Reload.
 - After Place Order the foreground cup leaves, and one smaller cup falls and
   lands in both the embedded scene and the standalone tab within a few
-  seconds, without Reload. The 35 s wait does not change this: the scene's
-  stream outlives a quiet spell.
-- Reload redraws the room with no foreground cup.
+  seconds, without Reload.
+- Reload redraws the room with no foreground cup and no falling cup.
+- The second window's order drops one smaller cup in the first window's
+  embedded scene within a few seconds. The 35 s wait does not change this:
+  the scene's stream outlives a quiet spell. (The visitor's own cup in the
+  first window drops without the stream, so only another window's order
+  checks it.)
 
-Pass criterion: the scene reacts to selecting and ordering the cup without a
-manual reload.
+Pass criterion: the scene reacts to selecting and ordering the cup, and to
+another visitor's order after a quiet spell, without a manual reload.
 
 ## Journey 10: accounts
 

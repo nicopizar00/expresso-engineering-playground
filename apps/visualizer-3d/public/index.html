@@ -44,12 +44,16 @@
              "live · N items"       — polling fallback succeeded
              "polling…"            — a poll tick is in flight
              "error · <reason>"    — failed tick (previous scene stays, retries)
-             "offline · N mock items" — BFF unreachable on first load -->
+             "offline · N mock items" — BFF unreachable on first load
+             While the offline fallback scene shows, #sample-scene (in the
+             stage, so embed mode keeps it) labels it as a sample. -->
         <span id="status" class="status">starting…</span>
         <button id="reload" type="button">Reload data</button>
       </div>
     </header>
-    <main id="stage"></main>
+    <main id="stage">
+      <p id="sample-scene" class="sample-scene" hidden>Sample scene · live data unavailable</p>
+    </main>
     <!--
       config.js is generated at container start by docker-entrypoint.sh and
       defines window.__VIZ_CONFIG__.apiBaseUrl. It is intentionally a classic
