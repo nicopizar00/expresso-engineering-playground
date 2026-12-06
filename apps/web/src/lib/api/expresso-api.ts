@@ -46,8 +46,7 @@ import {
   getMockCart,
   getMockProducts,
   addMockCartItem,
-  updateMockCartItem,
-  removeMockCartItem,
+  hasMockCartItem,
   createMockOrder,
   getMockOrder,
   getAllMockOrders,
@@ -57,7 +56,6 @@ import {
   getExtraLatency,
   setMockScenario,
   getMockScenario,
-  getSampleOrderId,
   type MockScenario,
 } from "./mock-data";
 
@@ -158,12 +156,7 @@ export function getDemoModeStatus(): boolean {
 }
 
 // Re-export scenario management for demo controls
-export {
-  setMockScenario,
-  getMockScenario,
-  getSampleOrderId,
-  type MockScenario,
-};
+export { setMockScenario, getMockScenario, type MockScenario };
 
 // ---------------------------------------------------------------------------
 // HTTP Client
@@ -279,9 +272,30 @@ const mockApi = {
     return product;
   },
 
+  // The BFF's cart rules (CUP-001), in its order and with its messages.
   async addCartItem(input: AddCartItemInput): Promise<Cart> {
     await simulateLatency();
-    return addMockCartItem(input.productId, input.quantity);
+    const path = "/cart/items";
+    if (input.quantity !== 1) {
+      throw mockError("POST", path, 400, "quantity must be exactly 1");
+    }
+    if (getMockCart().items.length > 0) {
+      throw mockError(
+        "POST",
+        path,
+        409,
+        "cart already holds the one allowed cup; place the order or wait for it to clear",
+      );
+    }
+    if (!getMockProducts().some((p) => p.productId === input.productId)) {
+      throw mockError(
+        "POST",
+        path,
+        404,
+        `product ${input.productId} not found`,
+      );
+    }
+    return addMockCartItem(input.productId);
   },
 
   async updateCartItem(
@@ -289,12 +303,30 @@ const mockApi = {
     input: UpdateCartItemInput,
   ): Promise<Cart> {
     await simulateLatency();
-    return updateMockCartItem(itemId, input.quantity);
+    const path = `/cart/items/${itemId}`;
+    if (!hasMockCartItem(itemId)) {
+      throw mockError("PATCH", path, 404, `Cart item ${itemId} not found`);
+    }
+    throw mockError(
+      "PATCH",
+      path,
+      409,
+      `cannot change quantity to ${input.quantity}; once selected, only Place Order is allowed`,
+    );
   },
 
   async removeCartItem(itemId: string): Promise<Cart> {
     await simulateLatency();
-    return removeMockCartItem(itemId);
+    const path = `/cart/items/${itemId}`;
+    if (!hasMockCartItem(itemId)) {
+      throw mockError("DELETE", path, 404, `Cart item ${itemId} not found`);
+    }
+    throw mockError(
+      "DELETE",
+      path,
+      409,
+      "removal is not allowed once the cup is selected; place the order or wait for it to clear",
+    );
   },
 
   async getCart(): Promise<Cart> {
@@ -389,6 +421,19 @@ const mockApi = {
     });
   },
 };
+
+// The BFF's error body: { statusCode, error: { message } }.
+function mockError(
+  method: string,
+  path: string,
+  status: number,
+  message: string,
+): ExpressoApiError {
+  return new ExpressoApiError(method, path, status, {
+    statusCode: status,
+    error: { message },
+  });
+}
 
 function simulateLatency(ms = 150): Promise<void> {
   const extra = getExtraLatency();
