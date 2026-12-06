@@ -24,6 +24,7 @@ import { createRainRenderer } from "./layout/rain-render.js";
 const stage     = document.getElementById("stage");
 const statusEl  = document.getElementById("status");
 const reloadBtn = document.getElementById("reload");
+const sampleLabel = document.getElementById("sample-scene");
 
 // Three.js scene bootstrap
 const scene = new THREE.Scene();
@@ -75,6 +76,9 @@ const rainRenderer = createRainRenderer({ rainGroup });
 const transport = initTransport({
   onScene(sceneData) {
     renderScene(sceneData);
+    // The offline fallback scene draws mock objects; say so, in embed mode
+    // too, until a real snapshot replaces it.
+    if (sampleLabel) sampleLabel.hidden = sceneData !== FALLBACK_SCENE;
     // The offline/mock fallback scene (identity check — transport.js passes
     // this exact object) must never seed or perturb the rain baseline: it
     // always has an empty recentOrders, so treating it as a real snapshot

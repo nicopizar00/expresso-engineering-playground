@@ -70,8 +70,14 @@ async function installScene(
     // The scene data keeps the orders that existed at install, as a stream
     // that never delivers the next frame would.
     freezeScene?: boolean;
+    // The scene data answers 503 until restoreScene() is called.
+    sceneDown?: boolean;
   } = {},
 ) {
+  let sceneIsDown = Boolean(options.sceneDown);
+  const restoreScene = () => {
+    sceneIsDown = false;
+  };
   let cartProduct: typeof product | null = null;
   const orders = [makeOrder("ord_before_load", product)];
   const sceneOrders = options.freezeScene ? [...orders] : orders;
@@ -137,6 +143,8 @@ async function installScene(
       return json({ status: "ok", checks: { db: "ok" } });
     if (endpoint === "/products")
       return json({ items: [product, secondProduct] });
+    if (endpoint.startsWith("/visualization") && sceneIsDown)
+      return json({ message: "Service Unavailable" }, 503);
     if (endpoint === "/visualization") return json({ scene: scene() });
     if (endpoint === "/visualization/events") {
       return route.fulfill({
@@ -187,7 +195,7 @@ async function installScene(
     if (order) return json(order);
     return json({ message: "Unknown test endpoint" }, 404);
   });
-  return { releaseScene, releaseAdd };
+  return { releaseScene, releaseAdd, restoreScene };
 }
 
 function makeOrder(orderId: string, selected: typeof product) {
@@ -375,6 +383,21 @@ test("a reloaded scene does not drop the placed cup again", async ({
   frame = await sceneFrame(page);
   await page.waitForTimeout(500);
   expect((await snapshot(frame)).rain).toEqual([]);
+});
+
+test("the offline scene is labelled as a sample until live data arrives", async ({
+  page,
+}) => {
+  const { restoreScene } = await installScene(page, { sceneDown: true });
+  await page.goto("/");
+  await sceneFrame(page);
+  const label = page
+    .frameLocator('[data-testid="visualizer-iframe"]')
+    .locator("#sample-scene");
+  await expect(label).toBeVisible();
+  await expect(label).toHaveText("Sample scene · live data unavailable");
+  restoreScene();
+  await expect(label).toBeHidden({ timeout: 5000 });
 });
 
 test("a placed order rains once, before or after the first snapshot", async ({
