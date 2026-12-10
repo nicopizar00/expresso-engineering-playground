@@ -1,11 +1,11 @@
 # Load profiles
 
-Status: open (one check left). Named loads, load parameters, baselines, the
-`quick` and `baseline` GitHub forms, and Kubernetes support are implemented
-in Expresso and Punch, and verified locally, on minikube, and from the GitHub
-forms. The Punch menu load builder check needs a TTY and has not been run
-(see Local verification). The k6 option precedence the design depends on and
-the verification runs are recorded under Evidence.
+Status: done. Named loads, load parameters, baselines, the `quick` and
+`baseline` GitHub forms, Kubernetes support, and the Punch menu load builder
+are implemented in Expresso and Punch, and verified locally, on minikube,
+from the GitHub forms, and in a terminal (see Menu verification). The k6
+option precedence the design depends on and the verification runs are
+recorded under Evidence.
 Design: [spec](../superpowers/specs/2026-11-13-load-profiles-design.md).
 Plan: [plan](../superpowers/plans/2026-11-13-load-profiles.md).
 
@@ -112,3 +112,41 @@ run's wall time, stack start included.
 | `perf-job`: `http-cart`                      | `baseline` | 5 min 10 s | `46043623178` |
 | `perf-workflow`: `http-cart` → `http-orders` | `quick`    | 3 min 35 s | `46043617654` |
 | `perf-workflow`: `http-cart` → `http-orders` | `baseline` | 7 min 12 s | `46043628028` |
+
+### Menu verification
+
+Date: 2026-12-09, Docker Desktop on macOS, local compose stack (`./dev up web`)
+with freshly built `bff` and `k6` images. `./bin/punch` ran in a
+pseudo-terminal, driven by a script that answered each prompt by its text:
+Run job, `http-purchase`, the current target, Options as usual, Build step by
+step, one executor, its values, no `orders` data. Every run asked only its
+executor's values, passed with checks at 100%, and recorded a
+`punchLoad.scenario` equal to the values entered.
+
+| Executor                | Values entered                                                               | Requests | Duration |
+| ----------------------- | ---------------------------------------------------------------------------- | -------- | -------- |
+| `shared-iterations`     | `vus` 2, `iterations` 4, `maxDuration` 1m                                    | 24       | 2.3 s    |
+| `per-vu-iterations`     | `vus` 2, `iterations` 2, `maxDuration` 1m                                    | 24       | 2.3 s    |
+| `constant-vus`          | `vus` 1, `duration` 5s                                                       | 30       | 5.5 s    |
+| `ramping-vus`           | `startVUs` 0, `stages` 2s:1, 5s:1                                            | 30       | 7.7 s    |
+| `constant-arrival-rate` | `duration` 5s, `rate` 1, `timeUnit` 1s, `preAllocatedVUs` 2, `maxVUs` 2      | 36       | 6.1 s    |
+| `ramping-arrival-rate`  | `stages` 5s:1, `startRate` 1, `timeUnit` 1s, `preAllocatedVUs` 2, `maxVUs` 2 | 30       | 6.1 s    |
+
+The `constant-arrival-rate` run was saved as `custom/menu-check.json`, which
+held that scenario under `scenarios.default`.
+`./dev perf:http-purchase --config custom/menu-check.json` then passed:
+`punchLoad.source` `config`, 6 complete iterations, 36 requests, checks at
+100%. The file was deleted afterwards.
+
+Found during the check:
+
+- `./bin/punch` failed with "Automatic install failed" after a Homebrew
+  upgrade removed the Python 3.14 that `.cache/punch-venv` was built on. The
+  venv's `bin/python3` was a dangling link, `python3 -m venv` keeps an
+  existing link, and the dependency probe fell through to the host Python,
+  whose pip refuses installs. The launcher creates the venv with `--clear`;
+  `scripts/pg/tests/test_punch_wrapper.py` covers the dangling link.
+- `./dev perf:*` needs PyYAML, which the host Python 3.15 lacks; the run used
+  the activated `.cache/punch-venv`, as
+  [`orchestrator.md`](../performance/orchestrator.md) sets up. The Python
+  environment question is open in [perf-run-ux.md](perf-run-ux.md).
