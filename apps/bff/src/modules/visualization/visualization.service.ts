@@ -55,6 +55,8 @@ function toSceneProduct(
   };
 }
 
+// TODO(next-steps/expresso-order-counter): carry coolsAt so counter cups
+// stop steaming on time while the stream is quiet.
 function toSceneOrder(order: Order): SceneOrder {
   return {
     orderId: order.orderId,

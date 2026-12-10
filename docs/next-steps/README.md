@@ -14,7 +14,8 @@ git grep -n "TODO(next-steps/"
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.
 2. **[Order Temperature](order-temperature.md)** — hot/cold shipped in BFF,
-   web, smoke, and k6; remaining: hot vs cold cups in the visualizer.
+   web, smoke, and k6; remaining: an `http-orders-status-browser` k6
+   scenario. Hot and cold cups in the scene belong to the order counter.
 3. **[Login and Order Ownership](login.md)** — core shipped 2026-10-05;
    remaining: rate limiting, CSRF token, profile edit / password reset,
    session sweep, authenticated k6 scenarios.

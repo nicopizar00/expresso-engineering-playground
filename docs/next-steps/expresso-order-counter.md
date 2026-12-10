@@ -152,6 +152,8 @@ The backend should provide meaning such as:
 - older order aggregate counts
 - status counts
 - product composition per recent order
+- each recent order's cool-down deadline (`coolsAt`), so a cup cools on time
+  without a new event
 - product categories
 - cart summary
 - latest activity timestamp
@@ -201,6 +203,13 @@ compatibility.
   order counts.
 - SSE updates still repaint the scene promptly after cart, checkout, or order
   status mutations.
+- A recent-order cup on the counter steams while its order is hot and stops
+  steaming in place at the order's `coolsAt`, with no new SSE event; the
+  visualizer stops it from the deadline, also after the tab resumes. Steam
+  means time since placement only, not pickup readiness. Rain cups, the
+  aggregates, and the cart hero carry no steam. Background:
+  [order-temperature.md](order-temperature.md).
+- A counter cup is disposed when its order leaves `recentOrders`.
 
 ## Validation
 
