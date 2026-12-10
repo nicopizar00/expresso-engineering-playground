@@ -10,6 +10,7 @@
 //   • objects/disposal.js   — clearGroup (canvas-texture-aware)
 //   • layout/render.js      — postMessage-driven selection hero + animator factories
 //   • layout/rain-render.js — placed-order falling-cup rain (CUP-006)
+//   • layout/counter-render.js — order counter: recent-order cups, steam while hot
 //   • transport.js          — SSE primary + polling fallback
 //   • fallback.js           — offline typed scene
 
@@ -19,6 +20,7 @@ import { ROOM, buildRoom } from "./objects/room.js";
 import { createRenderer, createAnimator } from "./layout/render.js";
 import { initTransport } from "./transport.js";
 import { createRainRenderer } from "./layout/rain-render.js";
+import { createCounterRenderer } from "./layout/counter-render.js";
 
 // DOM refs
 const stage     = document.getElementById("stage");
@@ -73,6 +75,12 @@ const rainGroup = new THREE.Group();
 scene.add(rainGroup);
 const rainRenderer = createRainRenderer({ rainGroup });
 
+// Order counter — one cup per recent order, fed by the same snapshot. Its
+// tick also stops steam at each order's coolsAt while the stream is quiet.
+const counterGroup = new THREE.Group();
+scene.add(counterGroup);
+const counterRenderer = createCounterRenderer({ counterGroup });
+
 const transport = initTransport({
   onScene(sceneData) {
     renderScene(sceneData);
@@ -90,6 +98,11 @@ const transport = initTransport({
       // Rain is decorative; a failure here must never degrade the
       // domain-state path that `renderScene` already completed above.
     }
+    try {
+      counterRenderer.handleScene(sceneData);
+    } catch {
+      // Same guard as rain: the counter must never break the hero path.
+    }
   },
   sceneObjectCount,
   statusEl,
@@ -97,9 +110,15 @@ const transport = initTransport({
   fallbackScene: FALLBACK_SCENE,
 });
 
-function tickRain() {
-  rainRenderer.tick(performance.now());
-  requestAnimationFrame(tickRain);
+function tickDecor() {
+  const now = performance.now();
+  rainRenderer.tick(now);
+  try {
+    counterRenderer.tick(now);
+  } catch {
+    // Decorative; keep the rain loop alive.
+  }
+  requestAnimationFrame(tickDecor);
 }
 
 reloadBtn.addEventListener("click", () => transport.connect());
@@ -141,7 +160,7 @@ document.addEventListener("visibilitychange", () => {
 
 transport.connect();
 animator.start();
-requestAnimationFrame(tickRain);
+requestAnimationFrame(tickDecor);
 
 function onResize() {
   const { clientWidth, clientHeight } = stage;

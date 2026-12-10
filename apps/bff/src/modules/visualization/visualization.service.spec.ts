@@ -143,6 +143,11 @@ describe("VisualizationService", () => {
       expect(ord.lineCount).toBe(1);
     });
 
+    it("scene.recentOrders carries each order's coolsAt deadline", () => {
+      const { scene } = makeSvc().list();
+      expect(scene.recentOrders[0].coolsAt).toBe("2026-05-14T12:05:00.000Z");
+    });
+
     it("scene.recentOrders maps a cold order to vizStatus idle", () => {
       const cold: Order = { ...ORDERS[0], temperature: "cold" };
       const { scene } = makeSvc({ orders: [cold] }).list();

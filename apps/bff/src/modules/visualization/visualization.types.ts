@@ -30,6 +30,8 @@ export interface SceneOrder {
   readonly orderId: string;
   readonly customerName: string | null;
   readonly temperature: OrderTemperature;
+  // When the order turns cold; lets the visualizer stop steam on time.
+  readonly coolsAt: string;
   readonly vizStatus: VisualizationItemStatus;
   readonly total: Money;
   readonly lineCount: number;
