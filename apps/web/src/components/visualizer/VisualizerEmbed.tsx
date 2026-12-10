@@ -9,12 +9,19 @@ import {
   ORDER_PLACED_MESSAGE,
   orderToAnnounce,
 } from "@/lib/visualizer/order-placed";
+import {
+  PING_MESSAGE,
+  SELECTION_MESSAGE,
+  isReadyMessage,
+} from "@/lib/visualizer/bridge";
 
 const EMBED_PATH = "/viz/index.html";
 const STANDALONE_URL = process.env.NEXT_PUBLIC_VISUALIZER_URL || "";
 // Same SWR key page.tsx uses for its own catalog fetch — dedupes instead of
 // firing a second /products request.
 const PRODUCTS_SWR_KEY = "products";
+// How often a loading embed asks the scene whether it is running.
+const PING_INTERVAL_MS = 500;
 
 type IframeStatus = "loading" | "loaded" | "error" | "not-configured";
 
@@ -147,24 +154,27 @@ export function VisualizerEmbed({
     setSelection(null);
   }, [cart, productsData, justPlacedOrderId]);
 
-  // The selection is state: it is replayed on every load and ready ping.
+  // The selection is state: it is replayed on every ready.
   const sendSelection = useCallback(() => {
     iframeRef.current?.contentWindow?.postMessage(
-      { type: "expresso:visualizer-selection", selection },
+      { type: SELECTION_MESSAGE, selection },
       window.location.origin,
     );
   }, [selection]);
 
-  // Resend whenever selection changes, and answer the iframe's own
-  // "ready" ping (it posts this once its message listener is wired up,
-  // which can be after this effect's initial send races the iframe load).
+  // Resend whenever the selection changes. The scene's ready message, its
+  // boot post or its answer to a ping, marks the embed Ready and replays the
+  // selection.
   useEffect(() => {
     function handleReady(event: MessageEvent) {
       if (
-        event.origin === window.location.origin &&
-        event.source === iframeRef.current?.contentWindow &&
-        event.data?.type === "expresso:visualizer-ready"
+        isReadyMessage(
+          event,
+          iframeRef.current?.contentWindow,
+          window.location.origin,
+        )
       ) {
+        setIframeStatus("loaded");
         sendSelection();
       }
     }
@@ -172,6 +182,21 @@ export function VisualizerEmbed({
     sendSelection();
     return () => window.removeEventListener("message", handleReady);
   }, [sendSelection]);
+
+  // The scene posts ready once at boot, which a page that hydrates after the
+  // iframe loaded never hears; asking until it answers covers that, and the
+  // iframe's load event cannot (it fires before hydration too).
+  useEffect(() => {
+    if (iframeStatus !== "loading") return;
+    const ping = () =>
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: PING_MESSAGE },
+        window.location.origin,
+      );
+    ping();
+    const interval = setInterval(ping, PING_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [iframeStatus, retryCount]);
 
   // The placed order is an event: it is sent once, so a reloaded iframe never
   // drops the visitor's cup a second time.
@@ -189,10 +214,6 @@ export function VisualizerEmbed({
     );
   }, [justPlacedOrderId]);
 
-  const handleLoad = useCallback(() => {
-    setIframeStatus("loaded");
-    sendSelection();
-  }, [sendSelection]);
   const handleError = useCallback(() => setIframeStatus("error"), []);
   const handleRetry = useCallback(() => {
     setIframeStatus("loading");
@@ -200,8 +221,8 @@ export function VisualizerEmbed({
   }, []);
 
   // Iframes do not fire onError for proxy 4xx/5xx, so guard against an
-  // infinite spinner: if the embed hasn't reported a load within a generous
-  // window, flip to the actionable error state.
+  // infinite spinner: if the scene hasn't answered within a generous window,
+  // flip to the actionable error state.
   useEffect(() => {
     if (iframeStatus !== "loading") return;
     const timeout = setTimeout(() => {
@@ -279,7 +300,6 @@ export function VisualizerEmbed({
               src={src}
               className="w-full h-full border-0"
               title="3D Visualizer - Hello Room"
-              onLoad={handleLoad}
               onError={handleError}
               sandbox="allow-scripts allow-same-origin"
               loading="lazy"
@@ -295,7 +315,7 @@ export function VisualizerEmbed({
 function StatusBadge({ status }: { status: IframeStatus }) {
   const config = {
     loading: { label: "Loading", color: "var(--warning)" },
-    loaded: { label: "Connected", color: "var(--success)" },
+    loaded: { label: "Ready", color: "var(--success)" },
     error: { label: "Error", color: "var(--destructive)" },
     "not-configured": {
       label: "Not Configured",

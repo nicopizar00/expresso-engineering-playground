@@ -229,6 +229,31 @@ async function sceneFrame(page: Page) {
 const snapshot = (frame: Frame) =>
   frame.evaluate(() => window.__visualizerTest.snapshot());
 
+test("the embed reports Ready when the scene loads before the page hydrates", async ({
+  page,
+}) => {
+  await installScene(page);
+  // The scene's files answer at once; the page's own scripts arrive late, so
+  // the iframe finishes loading before React can attach any listener.
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("visualizer-status")).toHaveText("Ready", {
+    timeout: 10_000,
+  });
+});
+
+test("Reload visualizer returns the badge to Ready", async ({ page }) => {
+  await installScene(page);
+  await page.goto("/");
+  const status = page.getByTestId("visualizer-status");
+  await expect(status).toHaveText("Ready");
+  await page.getByRole("button", { name: "Reload visualizer" }).click();
+  await expect(status).toHaveText("Ready", { timeout: 5_000 });
+});
+
 for (const width of [1440, 1024]) {
   test(`selected cup rotates, checkout moves it closer, and camera stays fixed at ${width}px`, async ({
     page,

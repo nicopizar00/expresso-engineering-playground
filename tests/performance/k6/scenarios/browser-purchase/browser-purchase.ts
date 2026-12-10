@@ -123,15 +123,16 @@ export default async function () {
     if (renderedOrderId) console.log(`[DATA orders] ${renderedOrderId}`);
 
     // step: visualization: order sphere present
-    // The badge reads Loading → Connected (or Error / Not Configured); only
-    // Connected means the visualizer is live after the order. Poll up to 10 s.
+    // The badge reads Loading → Ready (or Error / Not Configured). Ready
+    // means the scene's renderer started inside the iframe; it does not show
+    // that the order feed is live. Poll up to 10 s.
     let vizStatus: string | null = null;
-    for (let i = 0; i < 40 && vizStatus !== "Connected"; i++) {
+    for (let i = 0; i < 40 && vizStatus !== "Ready"; i++) {
       vizStatus = await page.textContent('[data-testid="visualizer-status"]');
-      if (vizStatus !== "Connected") await page.waitForTimeout(250);
+      if (vizStatus !== "Ready") await page.waitForTimeout(250);
     }
     check(vizStatus, {
-      "visualizer ok after order": (t) => t === "Connected",
+      "visualizer ok after order": (t) => t === "Ready",
     });
   } finally {
     await page.close();

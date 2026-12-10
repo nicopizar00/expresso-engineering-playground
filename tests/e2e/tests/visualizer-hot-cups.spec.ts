@@ -141,13 +141,9 @@ async function installScene(page: Page, orders: SceneOrder[]) {
   });
 }
 
-// The embed can miss the iframe's load event when the iframe finishes before
-// the page hydrates, and then swaps the iframe for its error state after
-// 12 s. Reloading it once after hydration gets a load event the embed sees.
 async function openScene(page: Page): Promise<Frame> {
   await page.goto("/");
-  await page.getByRole("button", { name: "Reload visualizer" }).click();
-  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("visualizer-status")).toHaveText("Ready");
   return sceneFrame(page);
 }
 

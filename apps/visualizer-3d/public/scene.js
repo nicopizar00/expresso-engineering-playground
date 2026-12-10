@@ -107,14 +107,17 @@ window.addEventListener("resize", onResize);
 onResize();
 
 // Selection bridge — the Web App (parent window, same-origin through the
-// /viz proxy) posts two messages in:
+// /viz proxy) posts three messages in:
 //   • expresso:visualizer-selection — the current catalog selection /
 //     just-placed order; state, replayed on every load and ready ping; the
 //     only source of the foreground hero (see layout/render.js).
 //   • expresso:visualizer-order-placed — the visitor's placed order ID; an
 //     event, sent once, that drops the visitor's own rain cup without
 //     waiting for the stream (see layout/rain-render.js).
-// Standalone (no parent window) never receives either and stays hero-less.
+//   • expresso:visualizer-ping — asked while the embed is loading; answered
+//     with expresso:visualizer-ready, which the scene also posts once at
+//     boot (a parent that hydrates after this iframe loaded misses that).
+// Standalone (no parent window) never receives any and stays hero-less.
 window.addEventListener("message", (event) => {
   if (window.parent === window || event.source !== window.parent ||
       event.origin !== window.location.origin) return;
@@ -128,6 +131,8 @@ window.addEventListener("message", (event) => {
     } catch {
       // Rain is decorative; a failure here must never break the bridge.
     }
+  } else if (event.data?.type === "expresso:visualizer-ping") {
+    window.parent.postMessage({ type: "expresso:visualizer-ready" }, window.location.origin);
   }
 });
 if (window.parent !== window) {
