@@ -66,7 +66,7 @@ The first coherent scene should include:
 | EOC-2 | Semantic data contract | Decide how the BFF will provide meaning without owning representation. Prefer recent orders plus aggregates over every order row; decide whether live product creation must emit visualization events. | `apps/bff/src/modules/visualization/*`, `apps/bff/src/modules/products*`, `packages/contracts/src/index.ts` if promoted | **done: contract shipped; legacy `items[]` removed 2026-11-28 (UAT R7)**                                                          |
 | EOC-3 | Three.js module split  | Keep static ESM, but separate transport, scene setup, layout, material palette, and object factories before adding visual complexity.                                                                  | `apps/visualizer-3d/public/*.js`                                                                                        | **done — see EOC-3 status below**                                                                                                 |
 | EOC-4 | Classic Expresso asset | Build and certify the square espresso cup, saucer, coffee surface, handle, palette, pixel texture, and small-scale readability.                                                                        | `apps/visualizer-3d/public/objects/*`, `scene.js` integration                                                           | **done: see [ps1-espresso-cup.md](ps1-espresso-cup.md)**                                                                          |
-| EOC-5 | Order Counter scene    | Add counter, shelf, recent orders area, pickup/completed area, coffee machine, and semantically mapped order/product objects.                                                                          | `apps/visualizer-3d/public/*`                                                                                           | pending                                                                                                                           |
+| EOC-5 | Order Counter scene    | Add counter, shelf, recent orders area, pickup/completed area, coffee machine, and semantically mapped order/product objects.                                                                          | `apps/visualizer-3d/public/*`                                                                                           | partial: counter bar with one cup per recent order, steaming while hot; see EOC-5 status below |
 | EOC-6 | History aggregation    | Replace unbounded one-order-one-object history with recent individual objects plus old-order aggregate objects.                                                                                        | BFF visualization service and visualizer mapper                                                                         | partial — `recentOrders` window + `orderAggregates` shipped with EOC-2; richer aggregation (per-product, time buckets) still open |
 | EOC-7 | Certification          | Verify API shape, SSE behavior, visual rendering, nonblank canvas, desktop/mobile framing, object readability, and no text overlap.                                                                    | tests, Playwright/browser checks, docs                                                                                  | pending                                                                                                                           |
 
@@ -127,6 +127,31 @@ the `items[]` branches in transport) — EOC-2 had retained them "for one
 iteration", that iteration is now over. The CLAUDE.md / playbook hard rule
 that restricted edits to `ESPRESSO_CFG` + `buildEspressoGroup` was retired;
 the new boundary is per-module discipline (see playbook §3D visualizer).
+
+## EOC-5 status (partial)
+
+The first slice of the counter scene shipped: a bar behind the hero holds one
+cup per order in `recentOrders`, and a cup steams while its order is hot.
+
+- `layout/counter-render.js` keeps one cup per `orderId`, newest at the right
+  end of the row, and disposes a cup when its order leaves `recentOrders`.
+- Steam (`objects/steam.js`, three quads) shows while the snapshot calls the
+  order hot and the browser clock is before the order's `coolsAt`. The
+  deadline is checked every frame, so the steam stops in place with no new SSE
+  event, also on the first frame after a hidden tab resumes. The hero and the
+  rain cups never steam.
+- The bar (`objects/counter-bar.js`) is 0.65 tall: from the fixed camera, the
+  cups on it show above the hero's rim instead of behind the hero.
+- The BFF carries `coolsAt` on each `SceneOrder`.
+- Tests: `tests/e2e/tests/visualizer-counter.spec.ts` (hot and cold cups,
+  steam stopping at `coolsAt` without a new event, disposal, no steam on hero
+  or rain, a full row in frame at 1440 and 1024 px).
+- Gap: `coolsAt` is compared with the browser clock, so a client clock that
+  is off by some amount moves the stop by the same amount. The snapshot
+  carries no server time to correct it.
+
+Still open in EOC-5: the product shelf, the coffee machine, the
+completed/pickup area, and cart activity on the counter.
 
 ## Recommended Implementation Order
 

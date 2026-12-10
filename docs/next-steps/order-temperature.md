@@ -26,12 +26,10 @@ is derived on every read — never stored, no scheduler.
 
 - An `http-orders-status-browser` scenario (reads the badge through the web app).
 
-## Hot and cold cups belong to the order counter
+## Hot and cold cups in the scene
 
-The visualizer shows hot and cold cups once the counter scene keeps
-recent-order cups on screen; its acceptance criteria live in
-[expresso-order-counter.md](expresso-order-counter.md) (EOC-5). Today the
-scene draws no order long enough to cool: the cart hero shows a placed order
-for 1 s, and a rain cup is removed 0.9 s after it lands, so every order on
-screen is hot. Anchor: `TODO(next-steps/expresso-order-counter)` in
-`toSceneOrder` of `apps/bff/src/modules/visualization/visualization.service.ts`.
+Each recent order's cup on the order counter steams while the order is hot
+and stops at its `coolsAt`. Behavior and tests:
+[expresso-order-counter.md](expresso-order-counter.md#eoc-5-status-partial).
+The hero and the rain cups carry no steam: they show an order for under a
+second and about four seconds, far shorter than the cool-down window.

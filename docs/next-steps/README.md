@@ -12,10 +12,12 @@ git grep -n "TODO(next-steps/"
 
 1. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
-   recent-order focus, and aggregate history.
+   recent-order focus, and aggregate history. A counter bar with one cup per
+   recent order, steaming while hot, shipped; remaining: shelf, coffee
+   machine, pickup area, aggregate history.
 2. **[Order Temperature](order-temperature.md)** — hot/cold shipped in BFF,
-   web, smoke, and k6; remaining: an `http-orders-status-browser` k6
-   scenario. Hot and cold cups in the scene belong to the order counter.
+   web, smoke, k6, and the scene's counter cups; remaining: an
+   `http-orders-status-browser` k6 scenario.
 3. **[Login and Order Ownership](login.md)** — core shipped 2026-10-05;
    remaining: rate limiting, CSRF token, profile edit / password reset,
    session sweep, authenticated k6 scenarios.

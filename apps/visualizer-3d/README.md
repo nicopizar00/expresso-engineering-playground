@@ -110,9 +110,12 @@ the importmap in `index.html`.
 | `objects/room.js` | `ROOM`, `buildRoom`. |
 | `objects/espresso-cup.js` | `ESPRESSO_CFG` (DEV ENTRY POINT) + `buildEspressoGroup`. |
 | `objects/scene-meshes.js` | `buildProductMesh`, `buildOrderMesh`, `buildAggregateMesh`, `buildCartMesh`. |
-| `objects/disposal.js` | `clearGroup` (canvas-texture-aware). |
+| `objects/counter-bar.js` | `COUNTER_BAR_CFG`, `buildCounterBar` (the bar recent-order cups stand on). |
+| `objects/steam.js` | `STEAM_CFG`, `buildSteamGroup`, `animateSteam` (stepped puffs over a cup rim). |
+| `objects/disposal.js` | `disposeObject`, `clearGroup` (canvas-texture-aware). |
 | `layout/render.js` | `createRenderer({ dataGroup })`, `createAnimator({...})`, hero/scale constants. |
 | `layout/rain-render.js` | `createRainRenderer({ rainGroup })` → `{ handleScene(scene), tick(now) }` — placed-order falling-cup rain (CUP-006). |
+| `layout/counter-render.js` | `createCounterRenderer({ counterGroup })` → `{ handleScene(scene), tick(now) }`: one cup per recent order on the counter, steaming until the order's `coolsAt`. |
 | `transport.js` | `API_BASE`, `initTransport({...})` → `{ connect, pauseForHidden }`. |
 | `fallback.js` | `FALLBACK_SCENE`. |
 
