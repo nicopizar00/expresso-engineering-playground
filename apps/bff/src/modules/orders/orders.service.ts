@@ -72,6 +72,9 @@ function isUniqueViolation(err: unknown, target: string): boolean {
 export class OrdersService implements OnModuleInit {
   private readonly logger = new Logger(OrdersService.name);
   private cache: StoredOrder[] = [];
+  // orderId → the same object the cache holds; orders never change once
+  // created, so the two stay in step through onModuleInit and insertSorted.
+  private byId = new Map<string, StoredOrder>();
   // Idempotency index: clientRequestId → orderId. Lets a retried checkout
   // short-circuit before the seq/insert work even runs.
   private idempotencyIndex = new Map<string, string>();
@@ -97,6 +100,7 @@ export class OrdersService implements OnModuleInit {
     });
     // Kept in (placedAt, orderId) order so a page is a slice, not a sort.
     this.cache = rows.map(toOrder);
+    this.byId = new Map(this.cache.map((o) => [o.orderId, o]));
     for (const row of rows) {
       if (row.clientRequestId) {
         this.idempotencyIndex.set(row.clientRequestId, row.orderId);
@@ -119,7 +123,7 @@ export class OrdersService implements OnModuleInit {
   findByClientRequestId(clientRequestId: string): Order | undefined {
     const orderId = this.idempotencyIndex.get(clientRequestId);
     if (!orderId) return undefined;
-    const order = this.cache.find((o) => o.orderId === orderId);
+    const order = this.byId.get(orderId);
     return order && this.withTemperature(order);
   }
 
@@ -184,6 +188,7 @@ export class OrdersService implements OnModuleInit {
       else hi = mid;
     }
     this.cache.splice(lo, 0, order);
+    this.byId.set(order.orderId, order);
   }
 
   // Reads Postgres (not the cache) so orders placed for this username/email
@@ -215,9 +220,8 @@ export class OrdersService implements OnModuleInit {
       .map((o) => this.withTemperature(o, now));
   }
 
-  // TODO(next-steps/orders-scaling): linear scan; a map by orderId fixes it.
   get(orderId: string): Order {
-    const order = this.cache.find((o) => o.orderId === orderId);
+    const order = this.byId.get(orderId);
     if (!order) {
       throw new NotFoundException(`order ${orderId} not found`);
     }
@@ -318,7 +322,7 @@ export class OrdersService implements OnModuleInit {
             });
             if (winner) {
               const replay = toOrder(winner);
-              if (!this.cache.find((o) => o.orderId === replay.orderId)) {
+              if (!this.byId.has(replay.orderId)) {
                 this.insertSorted(replay);
               }
               this.idempotencyIndex.set(input.clientRequestId, replay.orderId);

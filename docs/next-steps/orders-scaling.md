@@ -17,6 +17,8 @@ Anchor: `git grep -n "TODO(next-steps/orders-scaling)"`.
   search and a slice.
 - `GET /me/orders` returns at most the 100 newest orders.
 - The All orders tab pages with Load more.
+- `GET /orders/:id` and the idempotent checkout replay look an order up in
+  a map keyed by `orderId`, which holds the same objects as the cache.
 
 ## Open follow-ups
 
@@ -27,8 +29,6 @@ Anchor: `git grep -n "TODO(next-steps/orders-scaling)"`.
   runs at a separate database.
 - **The BFF loads every order at startup** and keeps them all in memory.
   Anchor in `OrdersService.onModuleInit`.
-- **`GET /orders/:id` scans the cache linearly.** A map from `orderId` to
-  order fixes it. Anchor in `OrdersService.get`.
 - **The visualization feed sorts every order on every frame**, by
   `updatedAt`, so it cannot reuse the cache order. Anchor in
   `VisualizationService.buildScene`.
