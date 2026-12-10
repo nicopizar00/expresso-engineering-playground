@@ -55,13 +55,14 @@ function toSceneProduct(
   };
 }
 
-// TODO(next-steps/expresso-order-counter): carry coolsAt so counter cups
-// stop steaming on time while the stream is quiet.
+// coolsAt lets the visualizer stop a counter cup's steam on time while the
+// stream is quiet: snapshots only follow domain events, never the clock.
 function toSceneOrder(order: Order): SceneOrder {
   return {
     orderId: order.orderId,
     customerName: order.customerName,
     temperature: order.temperature,
+    coolsAt: order.coolsAt,
     vizStatus: orderVizStatus(order.temperature),
     total: order.total,
     lineCount: order.lines.length,
