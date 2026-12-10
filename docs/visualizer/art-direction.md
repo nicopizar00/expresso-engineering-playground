@@ -42,9 +42,7 @@ hex values should appear in asset builders.
 | `coffee` | `#5B3A1E` | Espresso fill, dark surfaces |
 | `shadow` | `#2E251C` | Deepest shadow, contour lines |
 
-Status colours (`STATUS_COLORS`) are used for **non-drink** items
-(spheres, cubes, cones) that represent generic catalogue entries. When an item
-has `metadata.color`, that value overrides `STATUS_COLORS`.
+Only drinks have a mesh: a selection of any other category shows no hero.
 
 ---
 
@@ -132,8 +130,9 @@ verify its silhouette from these four angles:
 1. **Default camera** `(1.5, 0.8, 2.0)` → standard product-showcase view
 2. **Top-down** (temporarily set `camera.position` straight above in a local,
    uncommitted `scene.js` edit) → shape must be recognisable
-3. **Side** (watch the hero's idle spin from the default camera) → depth and
-   handle must read correctly
+3. **Side** (temporarily set `rotation.y` on the hero in a local,
+   uncommitted `layout/render.js` edit) → depth and handle must read
+   correctly
 4. **Icon scale** (resize browser to ~200px wide) → asset must still be
    identifiable with all key elements present
 
@@ -147,15 +146,11 @@ verify its silhouette from these four angles:
    `objects/espresso-cup.js`). Import `buildSquareFrustum` /
    `buildOpenFrustum` from `geometry/frustum.js` and `makePsxTexture` /
    `ESPRESSO_PALETTE` from `materials.js`.
-3. Wire the asset into the typed scene path:
-   - Add a per-role factory in `objects/scene-meshes.js` (or extend an
-     existing one) that selects the new builder by `category` /
-     `vizStatus` / etc.
-   - If the new role needs its own layout/placement, extend `renderScene`
-     in `layout/render.js`.
-4. Add an offline showcase entry in `fallback.js` (`FALLBACK_SCENE`).
-5. Run the silhouette test above.
-6. Verify `clearGroup` in `objects/disposal.js` traverses and disposes the
+3. Wire the asset into the typed scene path: select the new builder by
+   `category` in `layout/render.js` (the hero) or `layout/rain-render.js`
+   (placed orders), and extend their placement if the asset needs its own.
+4. Run the silhouette test above.
+5. Verify `clearGroup` in `objects/disposal.js` traverses and disposes the
    new geometry and textures (each mesh owns its own material instance).
 
 ---

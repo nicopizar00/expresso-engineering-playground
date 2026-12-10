@@ -55,7 +55,7 @@ function toSceneProduct(
   };
 }
 
-// coolsAt lets the visualizer stop a counter cup's steam on time while the
+// coolsAt lets the visualizer stop a rain cup's steam on time while the
 // stream is quiet: snapshots only follow domain events, never the clock.
 function toSceneOrder(order: Order): SceneOrder {
   return {

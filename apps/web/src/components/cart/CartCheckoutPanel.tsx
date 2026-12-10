@@ -35,7 +35,8 @@ interface CartCheckoutPanelProps {
 }
 
 export function CartCheckoutPanel({ onOrderPlaced }: CartCheckoutPanelProps) {
-  const { cart, isLoading, isEmpty, formattedTotal, refreshCart } = useCart();
+  const { cart, isLoading, isEmpty, formattedTotal, clearCheckedOutCart } =
+    useCart();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { user, refresh: refreshAuth } = useAuth();
@@ -71,12 +72,17 @@ export function CartCheckoutPanel({ onOrderPlaced }: CartCheckoutPanelProps) {
     setIsSubmitting(true);
     setError(null);
 
+    // The cart this order empties; the cart in scope may change while the
+    // request is in flight.
+    const submittedCartId = cart.cartId;
     try {
       const result = await expressoApi.checkout({
-        cartId: cart.cartId,
+        cartId: submittedCartId,
         orderFor: orderFor.value,
       });
-      refreshCart();
+      // Empty the cached cart now, so the scene's cup leaves without waiting
+      // for the refetch.
+      clearCheckedOutCart(submittedCartId);
       setRecipient("");
       setTouched(false);
       onOrderPlaced(result.orderId, orderFor.value.type === "self");

@@ -61,6 +61,6 @@ This bypasses the BFF for the web application's API operations. It does not reco
 
 When the web server is unavailable, the browser cannot load the workspace or either same-origin proxy. If the BFF is unavailable or its rewrite target is wrong, live API requests fail; demo mode can continue using mock API data.
 
-The iframe shows an error with a retry action on an iframe error event or after 12 seconds without a load event. Proxy HTTP failures can still fire a load event, so this indicator does not prove visualizer health. The standalone link only helps when its configured address is reachable from the browser.
+The iframe shows an error with a retry action on an iframe error event or after 12 seconds without the scene's ready answer. The Ready badge means the scene's renderer started inside the iframe; it does not show that the scene's data feed is live. The standalone link only helps when its configured address is reachable from the browser.
 
-A failed scene-data connection prevents live updates even when the iframe loads. The transport shows a fallback scene, labelled "Sample scene · live data unavailable", on an initial fetch failure and retains existing scene objects on later fetch failures.
+A failed scene-data connection prevents live updates even when the scene is Ready. On an initial fetch failure the stage stays empty and the scene's status reads `offline`; on later fetch failures the scene keeps what it rendered.

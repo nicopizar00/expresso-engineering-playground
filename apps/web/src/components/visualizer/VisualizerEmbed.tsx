@@ -6,15 +6,18 @@ import { ExternalLink, RefreshCw, XCircle, Layers } from "lucide-react";
 import { useCart } from "../cart/CartProvider";
 import { expressoApi, Product, ProductsResponse } from "@/lib/api/expresso-api";
 import {
-  ORDER_PLACED_MESSAGE,
-  orderToAnnounce,
-} from "@/lib/visualizer/order-placed";
+  PING_MESSAGE,
+  SELECTION_MESSAGE,
+  isReadyMessage,
+} from "@/lib/visualizer/bridge";
 
 const EMBED_PATH = "/viz/index.html";
 const STANDALONE_URL = process.env.NEXT_PUBLIC_VISUALIZER_URL || "";
 // Same SWR key page.tsx uses for its own catalog fetch — dedupes instead of
 // firing a second /products request.
 const PRODUCTS_SWR_KEY = "products";
+// How often a loading embed asks the scene whether it is running.
+const PING_INTERVAL_MS = 500;
 
 type IframeStatus = "loading" | "loaded" | "error" | "not-configured";
 
@@ -33,8 +36,6 @@ interface SelectionProduct {
 export interface VisualizerSelection {
   productId: string;
   product?: SelectionProduct;
-  phase: "selected" | "ordered";
-  orderId?: string;
 }
 
 function toSelectionProduct(product: Product): SelectionProduct {
@@ -70,13 +71,6 @@ interface VisualizerEmbedProps {
    * `aspectRatio` and is unaffected.
    */
   fill?: boolean;
-  /**
-   * The orderId of a checkout that just succeeded, held true for a brief
-   * window by the caller (page.tsx) — distinguishes "cart just emptied
-   * because Place Order succeeded" (play the ordered-phase hero animation)
-   * from "cart emptied because the reservation expired" (don't).
-   */
-  justPlacedOrderId?: string | null;
 }
 
 export function VisualizerEmbed({
@@ -87,7 +81,6 @@ export function VisualizerEmbed({
   title = "Hello Room Scene",
   compact,
   fill = false,
-  justPlacedOrderId = null,
 }: VisualizerEmbedProps) {
   const isCompact = compact ?? embed;
   const buttonClass = isCompact
@@ -101,16 +94,13 @@ export function VisualizerEmbed({
   // Selection: derived from the cart (CUP-001 makes "cart occupied" and
   // "selected" the same fact — no separate click-tracked state to drift
   // out of sync with it), sent into the iframe via postMessage rather than
-  // a BFF endpoint. `lastProductRef` remembers the product across the
-  // moment Place Order clears the cart, so the brief "ordered" phase still
-  // knows what to show.
+  // a BFF endpoint. Place Order empties the cart, so the cup leaves then.
   const { cart } = useCart();
   const { data: productsData } = useSWR<ProductsResponse, Error>(
     PRODUCTS_SWR_KEY,
     () => expressoApi.getProducts(),
     { revalidateOnFocus: false },
   );
-  const lastProductRef = useRef<SelectionProduct | null>(null);
   const [selection, setSelection] = useState<VisualizerSelection | null>(null);
 
   useEffect(() => {
@@ -127,44 +117,33 @@ export function VisualizerEmbed({
             category: "drink",
             status: "ok",
           };
-      lastProductRef.current = resolved;
-      setSelection({
-        productId: resolved.productId,
-        product: resolved,
-        phase: "selected",
-      });
-      return;
-    }
-    if (justPlacedOrderId && lastProductRef.current) {
-      setSelection({
-        productId: lastProductRef.current.productId,
-        product: lastProductRef.current,
-        phase: "ordered",
-        orderId: justPlacedOrderId,
-      });
+      setSelection({ productId: resolved.productId, product: resolved });
       return;
     }
     setSelection(null);
-  }, [cart, productsData, justPlacedOrderId]);
+  }, [cart, productsData]);
 
-  // The selection is state: it is replayed on every load and ready ping.
+  // The selection is state: it is replayed on every ready.
   const sendSelection = useCallback(() => {
     iframeRef.current?.contentWindow?.postMessage(
-      { type: "expresso:visualizer-selection", selection },
+      { type: SELECTION_MESSAGE, selection },
       window.location.origin,
     );
   }, [selection]);
 
-  // Resend whenever selection changes, and answer the iframe's own
-  // "ready" ping (it posts this once its message listener is wired up,
-  // which can be after this effect's initial send races the iframe load).
+  // Resend whenever the selection changes. The scene's ready message, its
+  // boot post or its answer to a ping, marks the embed Ready and replays the
+  // selection.
   useEffect(() => {
     function handleReady(event: MessageEvent) {
       if (
-        event.origin === window.location.origin &&
-        event.source === iframeRef.current?.contentWindow &&
-        event.data?.type === "expresso:visualizer-ready"
+        isReadyMessage(
+          event,
+          iframeRef.current?.contentWindow,
+          window.location.origin,
+        )
       ) {
+        setIframeStatus("loaded");
         sendSelection();
       }
     }
@@ -173,26 +152,21 @@ export function VisualizerEmbed({
     return () => window.removeEventListener("message", handleReady);
   }, [sendSelection]);
 
-  // The placed order is an event: it is sent once, so a reloaded iframe never
-  // drops the visitor's cup a second time.
-  const lastAnnouncedOrderIdRef = useRef<string | null>(null);
+  // The scene posts ready once at boot, which a page that hydrates after the
+  // iframe loaded never hears; asking until it answers covers that, and the
+  // iframe's load event cannot (it fires before hydration too).
   useEffect(() => {
-    const orderId = orderToAnnounce(
-      justPlacedOrderId,
-      lastAnnouncedOrderIdRef.current,
-    );
-    if (!orderId) return;
-    lastAnnouncedOrderIdRef.current = orderId;
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: ORDER_PLACED_MESSAGE, orderId },
-      window.location.origin,
-    );
-  }, [justPlacedOrderId]);
+    if (iframeStatus !== "loading") return;
+    const ping = () =>
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: PING_MESSAGE },
+        window.location.origin,
+      );
+    ping();
+    const interval = setInterval(ping, PING_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [iframeStatus, retryCount]);
 
-  const handleLoad = useCallback(() => {
-    setIframeStatus("loaded");
-    sendSelection();
-  }, [sendSelection]);
   const handleError = useCallback(() => setIframeStatus("error"), []);
   const handleRetry = useCallback(() => {
     setIframeStatus("loading");
@@ -200,8 +174,8 @@ export function VisualizerEmbed({
   }, []);
 
   // Iframes do not fire onError for proxy 4xx/5xx, so guard against an
-  // infinite spinner: if the embed hasn't reported a load within a generous
-  // window, flip to the actionable error state.
+  // infinite spinner: if the scene hasn't answered within a generous window,
+  // flip to the actionable error state.
   useEffect(() => {
     if (iframeStatus !== "loading") return;
     const timeout = setTimeout(() => {
@@ -279,7 +253,6 @@ export function VisualizerEmbed({
               src={src}
               className="w-full h-full border-0"
               title="3D Visualizer - Hello Room"
-              onLoad={handleLoad}
               onError={handleError}
               sandbox="allow-scripts allow-same-origin"
               loading="lazy"
@@ -295,7 +268,7 @@ export function VisualizerEmbed({
 function StatusBadge({ status }: { status: IframeStatus }) {
   const config = {
     loading: { label: "Loading", color: "var(--warning)" },
-    loaded: { label: "Connected", color: "var(--success)" },
+    loaded: { label: "Ready", color: "var(--success)" },
     error: { label: "Error", color: "var(--destructive)" },
     "not-configured": {
       label: "Not Configured",

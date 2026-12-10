@@ -12,12 +12,10 @@ git grep -n "TODO(next-steps/"
 
 1. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
-   recent-order focus, and aggregate history. A counter bar with one cup per
-   recent order, steaming while hot, shipped; remaining: shelf, coffee
-   machine, pickup area, aggregate history.
+   recent-order focus, and aggregate history.
 2. **[Order Temperature](order-temperature.md)** — hot/cold shipped in BFF,
-   web, smoke, k6, and the scene's counter cups; remaining: an
-   `http-orders-status-browser` k6 scenario.
+   web, smoke, k6, and the scene (a placed order's cup steams on the floor
+   until it cools); remaining: an `http-orders-status-browser` k6 scenario.
 3. **[Login and Order Ownership](login.md)** — core shipped 2026-10-05;
    remaining: rate limiting, CSRF token, profile edit / password reset,
    session sweep, authenticated k6 scenarios.
@@ -39,15 +37,15 @@ git grep -n "TODO(next-steps/"
    phones and tablets; remaining: checkout in the cart drawer on phones,
    camera framing for the band, and scene cost on low-end phones.
 10. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
-    with its BFF stream, so the scene reconnects, and the visitor's own cup
-    drops without the stream; remaining: a heartbeat and watchdog with the
-    Phase 3 contract work, and removing the stream route once Next.js fixes
-    its rewrite proxy.
+    with its BFF stream, so the scene reconnects; remaining: a heartbeat and
+    watchdog with the Phase 3 contract work, and removing the stream route
+    once Next.js fixes its rewrite proxy.
 
 ## Done
 
 | Iteration                                    | Record                                                                           |
 | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| Visualizer simplification (2026-12-10)       | [visualizer-simplification.md](visualizer-simplification.md)                     |
 | Load profiles (2026-12-09)                   | [load-profiles.md](load-profiles.md)                                             |
 | UAT remediation R1 to R16 (2026-12-06)       | [uat-remediation.md](uat-remediation.md)                                         |
 | PS1 Espresso Cup, fixed camera (2026-10-10)  | [ps1-espresso-cup.md](ps1-espresso-cup.md)                                       |

@@ -30,12 +30,9 @@ export default function HomeWorkspace() {
   const { section, setSection } = useSection();
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [ordersScope, setOrdersScope] = useState<OrdersScope>("mine");
-  // Kept (unlike justPlacedOrderId) so the detail can show the success
-  // banner for the order this browser just placed.
+  // Kept so the detail can show the success banner for the order this
+  // browser just placed.
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
-  const [justPlacedOrderId, setJustPlacedOrderId] = useState<string | null>(
-    null,
-  );
 
   const { data, error, isLoading, mutate } = useSWR<ProductsResponse, Error>(
     "products",
@@ -74,11 +71,6 @@ export default function HomeWorkspace() {
       setSelectedOrderId(orderId);
       setOrdersScope(forSelf ? "account" : "mine");
       setPlacedOrderId(orderId);
-      // Held briefly so VisualizerEmbed can tell "cart just emptied because
-      // Place Order succeeded" from "cart emptied because the reservation
-      // expired" and only animate the hero cup for the former.
-      setJustPlacedOrderId(orderId);
-      setTimeout(() => setJustPlacedOrderId(null), 1000);
       setSection("orders");
     },
     [globalMutate, setSection],
@@ -200,12 +192,7 @@ export default function HomeWorkspace() {
         </div>
 
         <section className="home-stage-viz" aria-label="3D order counter">
-          <VisualizerEmbed
-            embed
-            fill
-            title="Order counter"
-            justPlacedOrderId={justPlacedOrderId}
-          />
+          <VisualizerEmbed embed fill title="Order counter" />
         </section>
       </div>
     </>

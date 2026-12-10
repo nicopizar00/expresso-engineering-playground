@@ -12,28 +12,6 @@ export const ESPRESSO_PALETTE = {
   shadow:     0x2E251C,  // deepest shadow
 };
 
-// Status → mesh colour. Items that carry metadata.color bypass this.
-// << EXTEND: add "featured", "new" etc. as the UI evolves.
-export const STATUS_COLORS = {
-  ok:   0x4caf50,
-  warn: 0xf2a200,
-  error: 0xd64545,
-  idle: 0x9aa0a6,
-};
-
-// Pull RGB channels toward grey by `mix` ∈ [0,1]. mix=0 → original, mix=1 → grey.
-// Used to recede history items so the hero keeps the visual weight.
-export function desaturateHex(hex, mix) {
-  const r    = (hex >> 16) & 255;
-  const g    = (hex >>  8) & 255;
-  const b    =  hex        & 255;
-  const grey = (r * 0.299 + g * 0.587 + b * 0.114) | 0;
-  const nr   = (r * (1 - mix) + grey * mix) | 0;
-  const ng   = (g * (1 - mix) + grey * mix) | 0;
-  const nb   = (b * (1 - mix) + grey * mix) | 0;
-  return (nr << 16) | (ng << 8) | nb;
-}
-
 // =============================================================================
 // PS1 pixel texture factory
 //

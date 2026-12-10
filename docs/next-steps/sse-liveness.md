@@ -17,15 +17,6 @@ Anchors: `git grep -n "TODO(next-steps/sse-liveness)"`
   errors it when the BFF stream fails, and aborts the BFF request when the
   browser leaves.
 - The logic and its tests live in `apps/web/src/lib/api/sse-proxy.ts`.
-- The visitor's own cup drops without the stream. When Place Order
-  succeeds, `VisualizerEmbed` posts `expresso:visualizer-order-placed` with
-  the order ID into the scene once (`apps/web/src/lib/visualizer/order-placed.ts`
-  decides when), and the rain renderer drops the cup unless it has seen the
-  ID. A stream frame can leave the order out: the BFF coalesces changes for
-  50 ms and lists only the 10 newest orders.
-- While the scene draws its offline fallback scene, a label over the stage
-  reads "Sample scene · live data unavailable", in the embedded and the
-  standalone scene.
 - WEB-UAT-14 in the [web app UAT plan](../uat/web-app-uat.md) checks the
   stream itself: after 35 s quiet, an order placed in a second browser
   window drops a cup in the first window's embedded scene, which a stream
@@ -43,9 +34,7 @@ Anchors: `git grep -n "TODO(next-steps/sse-liveness)"`
   Phase 3 contract work, together with event IDs and `Last-Event-ID`
   resume. Trigger: the first proxy between the browser and the BFF that is
   not the web app, such as an ingress or the Phase 3 broker gateway.
-  The visitor's own cup no longer shows that the stream is alive, so
-  detecting a dead stream belongs to this item. Ideas that only make sense
-  next to a heartbeat:
+  Ideas that only make sense next to a heartbeat:
   - The age of the last frame in the status line. Without a heartbeat, a
     healthy quiet stream reads as stale.
   - An order-echo probe: reconnect when the stream has not carried the

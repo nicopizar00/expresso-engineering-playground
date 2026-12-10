@@ -68,13 +68,10 @@ interface VisualizationScene {
 }
 ```
 
-The contract carries **meaning**, not representation. Mesh / colour / layout
-choices are owned by the visualizer (`objects/scene-meshes.js`,
-`layout/render.js`). If the BFF is unreachable, `fallback.js`'s
-`FALLBACK_SCENE` keeps the room renderable — the network failure surfaces
-in the HUD as `offline · N mock objects`, and a label over the stage reads
-"Sample scene · live data unavailable" (in embed mode too, where the HUD is
-hidden) until a real snapshot replaces it.
+The contract carries **meaning**, not representation. Mesh, colour, and
+layout choices are owned by the visualizer (`layout/render.js`,
+`layout/rain-render.js`). If the BFF is unreachable on first load, the stage
+stays empty and the HUD reads `offline` until a real snapshot arrives.
 
 ### Refresh behavior
 
@@ -90,10 +87,12 @@ If SSE is unavailable (unsupported browser, transient BFF error),
 (`SSE_RETRY_MS`). Only one request is in flight at a time (overlapping ticks
 are skipped). Both SSE and polling pause while the browser tab is hidden and
 resume on focus. The **Reload data** button reconnects SSE (or resets the
-poll timer in fallback mode). The status pill shows
-`live (sse) · N objects` when streaming, `live · N objects` when polling
-succeeds, `polling…` during a tick, and `error · <reason>` on a failed tick
-(the previous scene stays rendered and the next tick retries).
+poll timer in fallback mode). The status pill shows `live (sse)` when
+streaming, `live` when polling succeeds, `polling…` during a poll,
+`error · <reason>` on a failed poll (the previous scene stays rendered and
+the next poll retries), and `offline` when the first load fails. A poll
+still in flight when an SSE snapshot arrives is dropped, so an older
+snapshot never replaces a newer one.
 
 ### Module layout
 
@@ -103,21 +102,17 @@ the importmap in `index.html`.
 
 | File | Owns |
 |---|---|
-| `scene.js` | Entry shim: DOM + Three.js bootstrap + factory wiring. |
+| `scene.js` | Entry shim: DOM + Three.js bootstrap, the message bridge (selection in; ping answered with ready), and the frame loop. |
 | `utils.js` | `clamp`. |
-| `materials.js` | `ESPRESSO_PALETTE`, `STATUS_COLORS`, `desaturateHex`, `makePsxTexture`. |
+| `materials.js` | `ESPRESSO_PALETTE`, `makePsxTexture`. |
 | `geometry/frustum.js` | `buildSquareFrustum`, `buildOpenFrustum` (the Standard-tier building blocks). |
 | `objects/room.js` | `ROOM`, `buildRoom`. |
 | `objects/espresso-cup.js` | `ESPRESSO_CFG` (DEV ENTRY POINT) + `buildEspressoGroup`. |
-| `objects/scene-meshes.js` | `buildProductMesh`, `buildOrderMesh`, `buildAggregateMesh`, `buildCartMesh`. |
-| `objects/counter-bar.js` | `COUNTER_BAR_CFG`, `buildCounterBar` (the bar recent-order cups stand on). |
 | `objects/steam.js` | `STEAM_CFG`, `buildSteamGroup`, `animateSteam` (stepped puffs over a cup rim). |
 | `objects/disposal.js` | `disposeObject`, `clearGroup` (canvas-texture-aware). |
-| `layout/render.js` | `createRenderer({ dataGroup })`, `createAnimator({...})`, hero/scale constants. |
-| `layout/rain-render.js` | `createRainRenderer({ rainGroup })` → `{ handleScene(scene), tick(now) }` — placed-order falling-cup rain (CUP-006). |
-| `layout/counter-render.js` | `createCounterRenderer({ counterGroup })` → `{ handleScene(scene), tick(now) }`: one cup per recent order on the counter, steaming until the order's `coolsAt`. |
+| `layout/render.js` | `createRenderer({ dataGroup })` → `{ renderScene(scene), setSelection(selection) }`: one still hero cup for the Web App's selected drink, none otherwise; `HERO_SCALE`, `HERO_FLOOR_Y`. |
+| `layout/rain-render.js` | `createRainRenderer({ rainGroup })` → `{ handleScene(scene), tick(now, wallNow) }`: every placed order's cup falls to a floor spot, steams while the order is hot, and leaves 0.9 s after it cooled ([order temperature](../../docs/next-steps/order-temperature.md#hot-and-cold-cups-in-the-scene)). |
 | `transport.js` | `API_BASE`, `initTransport({...})` → `{ connect, pauseForHidden }`. |
-| `fallback.js` | `FALLBACK_SCENE`. |
 
 `config.js` is a runtime-only file generated at container start by
 `docker-entrypoint.sh`; it sets `window.__VIZ_CONFIG__.apiBaseUrl` and is

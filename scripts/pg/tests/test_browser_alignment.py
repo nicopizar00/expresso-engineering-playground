@@ -82,12 +82,13 @@ class BrowserAlignmentTests(unittest.TestCase):
                 )
                 self.assertIn('"catalog has items"', step)
 
-    def test_browser_visualizer_check_requires_connected(self) -> None:
-        """ "Loading" is not "ok after order"; only the Connected badge is."""
+    def test_browser_visualizer_check_requires_ready(self) -> None:
+        """ "Loading" is not "ok after order"; only the Ready badge is."""
         src = source("browser-purchase")
         check = src[src.index('"visualizer ok after order"') :]
         check = check[: check.index("});")]
-        self.assertIn('"Connected"', check)
+        self.assertIn('"Ready"', check)
+        self.assertNotIn('"Connected"', check)
         self.assertNotIn('!== "Error"', check)
 
     def test_docs_describe_the_full_browser_carts_row(self) -> None:
