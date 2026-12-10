@@ -18,7 +18,9 @@ fi
 
 if [ ! -x "$VENV_DIR/bin/python3" ]; then
     echo "Creating Punch menu virtualenv at .cache/punch-venv..." >&2
-    python3 -m venv "$VENV_DIR"
+    # --clear: when an upgrade removed the venv's base Python, bin/python3 is
+    # a dangling link that `venv` alone would keep.
+    python3 -m venv --clear "$VENV_DIR"
 fi
 
 # Resolved via PATH (not an absolute path) so the venv's own interpreter is
@@ -29,7 +31,7 @@ if ! python3 -c 'import yaml, simple_term_menu, rich' >/dev/null 2>&1; then
     echo "Installing Punch menu Python dependencies..." >&2
     if ! python3 -m pip install -q -r "$REPO_ROOT/vendor/punch/requirements.txt" >/dev/null 2>&1; then
         echo "Automatic install failed. Install them manually:" >&2
-        echo "  python3 -m venv .cache/punch-venv" >&2
+        echo "  python3 -m venv --clear .cache/punch-venv" >&2
         echo "  .cache/punch-venv/bin/python3 -m pip install -r vendor/punch/requirements.txt" >&2
         exit 1
     fi
