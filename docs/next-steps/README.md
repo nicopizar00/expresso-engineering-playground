@@ -29,17 +29,13 @@ git grep -n "TODO(next-steps/"
    jobs and Punch workflows run locally and from the `perf-job` and
    `perf-workflow` GitHub forms (verified on GitHub); next: settle the open
    questions so a person can run a job or a workflow from one page.
-8. **[Load profiles](load-profiles.md)**: named loads, load parameters, and
-   baselines for Punch jobs, verified locally, on minikube, and from the
-   GitHub forms; remaining: the Punch menu load builder check, which needs a
-   TTY.
-9. **[Orders scaling](orders-scaling.md)**: every orders list is bounded;
+8. **[Orders scaling](orders-scaling.md)**: every orders list is bounded;
    the BFF's in-memory order cache and the load-test orders that fill it are
    not.
-10. **[Stage narrow layout](stage-narrow-layout.md)**: the homepage fits
-    phones and tablets; remaining: checkout in the cart drawer on phones,
-    camera framing for the band, and scene cost on low-end phones.
-11. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
+9. **[Stage narrow layout](stage-narrow-layout.md)**: the homepage fits
+   phones and tablets; remaining: checkout in the cart drawer on phones,
+   camera framing for the band, and scene cost on low-end phones.
+10. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
     with its BFF stream, so the scene reconnects, and the visitor's own cup
     drops without the stream; remaining: a heartbeat and watchdog with the
     Phase 3 contract work, and removing the stream route once Next.js fixes
@@ -49,6 +45,7 @@ git grep -n "TODO(next-steps/"
 
 | Iteration                                    | Record                                                                           |
 | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| Load profiles (2026-12-09)                   | [load-profiles.md](load-profiles.md)                                             |
 | UAT remediation R1 to R16 (2026-12-06)       | [uat-remediation.md](uat-remediation.md)                                         |
 | PS1 Espresso Cup, fixed camera (2026-10-10)  | [ps1-espresso-cup.md](ps1-espresso-cup.md)                                       |
 | Sizing time-based targets (2026-10-09)       | [sizing-duration-targets.md](sizing-duration-targets.md)                         |
