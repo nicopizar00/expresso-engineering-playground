@@ -25,6 +25,7 @@ import {
   AddCartItemInput,
   formatMoney,
 } from "@/lib/api/expresso-api";
+import { clearedCart } from "@/lib/cart/cleared-cart";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -55,6 +56,11 @@ export interface CartViewModel {
   removeItem: (itemId: string) => Promise<void>;
   /** Trigger a cart refresh from the server */
   refreshCart: () => void;
+  /**
+   * Empty the cached cart at once if it is still the one `cartId` names,
+   * then refetch it. Called when that cart's order was placed.
+   */
+  clearCheckedOutCart: (cartId: string) => void;
   /** True while the slide-over cart drawer is open */
   isCartDrawerOpen: boolean;
   /** Open the slide-over cart drawer (header button, inline summary, etc.) */
@@ -120,6 +126,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     mutate();
   }, [mutate]);
 
+  const clearCheckedOutCart = useCallback(
+    (cartId: string) => {
+      void mutate((current) => clearedCart(current, cartId), {
+        revalidate: true,
+      });
+    },
+    [mutate],
+  );
+
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const openCartDrawer = useCallback(() => setIsCartDrawerOpen(true), []);
   const closeCartDrawer = useCallback(() => setIsCartDrawerOpen(false), []);
@@ -137,6 +152,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     updateItem,
     removeItem,
     refreshCart,
+    clearCheckedOutCart,
     isCartDrawerOpen,
     openCartDrawer,
     closeCartDrawer,

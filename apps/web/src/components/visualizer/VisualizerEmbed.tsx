@@ -6,10 +6,6 @@ import { ExternalLink, RefreshCw, XCircle, Layers } from "lucide-react";
 import { useCart } from "../cart/CartProvider";
 import { expressoApi, Product, ProductsResponse } from "@/lib/api/expresso-api";
 import {
-  ORDER_PLACED_MESSAGE,
-  orderToAnnounce,
-} from "@/lib/visualizer/order-placed";
-import {
   PING_MESSAGE,
   SELECTION_MESSAGE,
   isReadyMessage,
@@ -40,8 +36,6 @@ interface SelectionProduct {
 export interface VisualizerSelection {
   productId: string;
   product?: SelectionProduct;
-  phase: "selected" | "ordered";
-  orderId?: string;
 }
 
 function toSelectionProduct(product: Product): SelectionProduct {
@@ -77,13 +71,6 @@ interface VisualizerEmbedProps {
    * `aspectRatio` and is unaffected.
    */
   fill?: boolean;
-  /**
-   * The orderId of a checkout that just succeeded, held true for a brief
-   * window by the caller (page.tsx) — distinguishes "cart just emptied
-   * because Place Order succeeded" (play the ordered-phase hero animation)
-   * from "cart emptied because the reservation expired" (don't).
-   */
-  justPlacedOrderId?: string | null;
 }
 
 export function VisualizerEmbed({
@@ -94,7 +81,6 @@ export function VisualizerEmbed({
   title = "Hello Room Scene",
   compact,
   fill = false,
-  justPlacedOrderId = null,
 }: VisualizerEmbedProps) {
   const isCompact = compact ?? embed;
   const buttonClass = isCompact
@@ -108,16 +94,13 @@ export function VisualizerEmbed({
   // Selection: derived from the cart (CUP-001 makes "cart occupied" and
   // "selected" the same fact — no separate click-tracked state to drift
   // out of sync with it), sent into the iframe via postMessage rather than
-  // a BFF endpoint. `lastProductRef` remembers the product across the
-  // moment Place Order clears the cart, so the brief "ordered" phase still
-  // knows what to show.
+  // a BFF endpoint. Place Order empties the cart, so the cup leaves then.
   const { cart } = useCart();
   const { data: productsData } = useSWR<ProductsResponse, Error>(
     PRODUCTS_SWR_KEY,
     () => expressoApi.getProducts(),
     { revalidateOnFocus: false },
   );
-  const lastProductRef = useRef<SelectionProduct | null>(null);
   const [selection, setSelection] = useState<VisualizerSelection | null>(null);
 
   useEffect(() => {
@@ -134,25 +117,11 @@ export function VisualizerEmbed({
             category: "drink",
             status: "ok",
           };
-      lastProductRef.current = resolved;
-      setSelection({
-        productId: resolved.productId,
-        product: resolved,
-        phase: "selected",
-      });
-      return;
-    }
-    if (justPlacedOrderId && lastProductRef.current) {
-      setSelection({
-        productId: lastProductRef.current.productId,
-        product: lastProductRef.current,
-        phase: "ordered",
-        orderId: justPlacedOrderId,
-      });
+      setSelection({ productId: resolved.productId, product: resolved });
       return;
     }
     setSelection(null);
-  }, [cart, productsData, justPlacedOrderId]);
+  }, [cart, productsData]);
 
   // The selection is state: it is replayed on every ready.
   const sendSelection = useCallback(() => {
@@ -197,22 +166,6 @@ export function VisualizerEmbed({
     const interval = setInterval(ping, PING_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [iframeStatus, retryCount]);
-
-  // The placed order is an event: it is sent once, so a reloaded iframe never
-  // drops the visitor's cup a second time.
-  const lastAnnouncedOrderIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    const orderId = orderToAnnounce(
-      justPlacedOrderId,
-      lastAnnouncedOrderIdRef.current,
-    );
-    if (!orderId) return;
-    lastAnnouncedOrderIdRef.current = orderId;
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: ORDER_PLACED_MESSAGE, orderId },
-      window.location.origin,
-    );
-  }, [justPlacedOrderId]);
 
   const handleError = useCallback(() => setIframeStatus("error"), []);
   const handleRetry = useCallback(() => {

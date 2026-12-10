@@ -93,7 +93,7 @@ export function createRainRenderer({ rainGroup }) {
   }
 
   // A snapshot may carry an order whose cup is still queued or already on
-  // the floor (the visitor's own cup, noted before any snapshot had it).
+  // the floor.
   function updateDeadline(orderId, hotUntil) {
     for (const entry of pending) {
       if (entry.orderId === orderId) entry.hotUntil = hotUntil;
@@ -126,17 +126,6 @@ export function createRainRenderer({ rainGroup }) {
     }
   }
 
-  // The visitor's own order, posted in by the Web App the moment Place Order
-  // succeeds, so its cup drops without waiting for a snapshot to carry it.
-  // A snapshot that later carries the same id (or the baseline that seeds
-  // it) finds it already seen, so the cup drops once, and supplies the
-  // deadline its steam stops at.
-  function noteOrderPlaced(orderId) {
-    if (seenOrderIds.has(orderId)) return;
-    rememberSeen(orderId);
-    pending.push({ orderId, hotUntil: Infinity });
-  }
-
   function tick(now, wallNow = Date.now()) {
     if (pending.length > 0 && now - lastSpawnAt >= SPAWN_STAGGER_MS) {
       lastSpawnAt = now;
@@ -164,5 +153,5 @@ export function createRainRenderer({ rainGroup }) {
     }
   }
 
-  return { handleScene, noteOrderPlaced, tick };
+  return { handleScene, tick };
 }

@@ -239,30 +239,6 @@ test("a cold order's cup lands and leaves without steaming", async ({
     .toBe(0);
 });
 
-test("the visitor's own cup steams until a snapshot gives its deadline", async ({
-  page,
-}) => {
-  const orders: SceneOrder[] = [];
-  await installScene(page, orders);
-  const frame = await openScene(page);
-
-  // Posted by the Web App before any snapshot carries the order.
-  await postToVisualizer(page, {
-    type: "expresso:visualizer-order-placed",
-    orderId: "ord_mine",
-  });
-  await expect
-    .poll(async () => (await rainCup(frame, "ord_mine"))?.state, LANDING)
-    .toBe("landed");
-  expect((await rainCup(frame, "ord_mine"))!.steaming).toBe(true);
-
-  orders.unshift(sceneOrder("ord_mine", "cold", -1_000, 6 * 60_000));
-  await reconnect(frame);
-  await expect
-    .poll(async () => (await snapshot(frame)).rain.length, { timeout: 3_000 })
-    .toBe(0);
-});
-
 test("the main cup never steams", async ({ page }) => {
   const orders: SceneOrder[] = [];
   await installScene(page, orders);
@@ -273,8 +249,6 @@ test("the main cup never steams", async ({ page }) => {
     selection: {
       productId: product.productId,
       product: { ...product, status: "ok" },
-      phase: "ordered",
-      orderId: "ord_new",
     },
   });
   orders.unshift(sceneOrder("ord_new", "hot", 5 * 60_000));
@@ -299,7 +273,6 @@ for (const width of [1440, 1024]) {
       selection: {
         productId: product.productId,
         product: { ...product, status: "ok" },
-        phase: "selected",
       },
     });
     // Newest first, as the BFF sends recentOrders: ord_0 is the newest.

@@ -6,9 +6,8 @@
 //   • geometry/frustum.js   — buildSquareFrustum, buildOpenFrustum
 //   • objects/room.js       — room and floor grid
 //   • objects/espresso-cup.js — Classic Espresso (ESPRESSO_CFG dev entry)
-//   • objects/scene-meshes.js — typed scene per-role meshes
 //   • objects/disposal.js   — clearGroup (canvas-texture-aware)
-//   • layout/render.js      — postMessage-driven selection hero + animator factories
+//   • layout/render.js      — postMessage-driven selection hero
 //   • layout/rain-render.js — placed-order falling-cup rain (CUP-006)
 //   • transport.js          — SSE primary + polling fallback
 //   • fallback.js           — offline typed scene
@@ -16,7 +15,7 @@
 import * as THREE from "three";
 import { FALLBACK_SCENE } from "./fallback.js";
 import { ROOM, buildRoom } from "./objects/room.js";
-import { createRenderer, createAnimator } from "./layout/render.js";
+import { createRenderer } from "./layout/render.js";
 import { initTransport } from "./transport.js";
 import { createRainRenderer } from "./layout/rain-render.js";
 
@@ -58,17 +57,10 @@ buildRoom(scene, ROOM);
 const dataGroup = new THREE.Group();
 scene.add(dataGroup);
 
-// Factories: renderer + animator both close over dataGroup so transport can
-// fire renderScene without re-passing it. Same dataGroup instance flows into
-// transport for the "previous scene stays on error" guard.
-const { renderScene, setSelection, sceneObjectCount } = createRenderer({ dataGroup });
-const animator = createAnimator({ scene, camera, renderer, dataGroup });
+const { renderScene, setSelection } = createRenderer({ dataGroup });
 
-// Placed-order rain — separate group and a separate tick loop from the
-// domain-state animator above, but fed by the same domain-state snapshot
-// (no second transport). rainGroup is part of `scene`, so the existing
-// animator's renderer.render(scene, camera) already paints it; this loop
-// only advances cup state, it never renders.
+// Placed-order rain: its own group, fed by the same domain-state snapshot
+// (no second transport) and advanced by the frame loop below.
 const rainGroup = new THREE.Group();
 scene.add(rainGroup);
 const rainRenderer = createRainRenderer({ rainGroup });
@@ -91,15 +83,17 @@ const transport = initTransport({
       // domain-state path that `renderScene` already completed above.
     }
   },
-  sceneObjectCount,
+  sceneObjectCount: () => dataGroup.children.length,
   statusEl,
   dataGroup,
   fallbackScene: FALLBACK_SCENE,
 });
 
-function tickRain() {
+// One frame loop: advance the rain, then paint the whole scene.
+function frame() {
   rainRenderer.tick(performance.now());
-  requestAnimationFrame(tickRain);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
 }
 
 reloadBtn.addEventListener("click", () => transport.connect());
@@ -107,13 +101,10 @@ window.addEventListener("resize", onResize);
 onResize();
 
 // Selection bridge — the Web App (parent window, same-origin through the
-// /viz proxy) posts three messages in:
-//   • expresso:visualizer-selection — the current catalog selection /
-//     just-placed order; state, replayed on every load and ready ping; the
-//     only source of the foreground hero (see layout/render.js).
-//   • expresso:visualizer-order-placed — the visitor's placed order ID; an
-//     event, sent once, that drops the visitor's own rain cup without
-//     waiting for the stream (see layout/rain-render.js).
+// /viz proxy) posts two messages in:
+//   • expresso:visualizer-selection — the cup in the visitor's cart, or
+//     null; state, replayed on every ready; the only source of the
+//     foreground hero (see layout/render.js).
 //   • expresso:visualizer-ping — asked while the embed is loading; answered
 //     with expresso:visualizer-ready, which the scene also posts once at
 //     boot (a parent that hydrates after this iframe loaded misses that).
@@ -123,14 +114,6 @@ window.addEventListener("message", (event) => {
       event.origin !== window.location.origin) return;
   if (event.data?.type === "expresso:visualizer-selection") {
     setSelection(event.data.selection);
-  } else if (event.data?.type === "expresso:visualizer-order-placed") {
-    const orderId = event.data.orderId;
-    if (typeof orderId !== "string" || orderId === "") return;
-    try {
-      rainRenderer.noteOrderPlaced(orderId);
-    } catch {
-      // Rain is decorative; a failure here must never break the bridge.
-    }
   } else if (event.data?.type === "expresso:visualizer-ping") {
     window.parent.postMessage({ type: "expresso:visualizer-ready" }, window.location.origin);
   }
@@ -145,8 +128,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 transport.connect();
-animator.start();
-requestAnimationFrame(tickRain);
+requestAnimationFrame(frame);
 
 function onResize() {
   const { clientWidth, clientHeight } = stage;
