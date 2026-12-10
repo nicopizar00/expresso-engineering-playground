@@ -292,6 +292,21 @@ describe("OrdersService", () => {
     it("is synchronous — does not return a Promise", () => {
       expect(service.get("ord_demo")).not.toBeInstanceOf(Promise);
     });
+
+    it("finds an order created after boot", async () => {
+      prisma.order.create.mockResolvedValue({
+        ...DB_ORDER,
+        id: 2,
+        orderId: "ord_001",
+        customerName: "After Boot",
+      });
+      await service.create({
+        lines: [],
+        total: { amountMinor: 0, currency: "EUR" },
+      });
+
+      expect(service.get("ord_001").customerName).toBe("After Boot");
+    });
   });
 
   describe("listForSession()", () => {
@@ -535,6 +550,29 @@ describe("OrdersService", () => {
         where: { clientRequestId: "key-race" },
         include: { lines: true },
       });
+      expect(service.get("ord_001").orderId).toBe("ord_001");
+    });
+
+    it("does not cache a race winner twice when it is already cached", async () => {
+      // The winner is ord_demo, loaded at boot.
+      prisma.order.create.mockRejectedValue(
+        Object.assign(new Error("Unique constraint failed"), {
+          code: "P2002",
+          meta: { target: ["clientRequestId"] },
+        }),
+      );
+      prisma.order.findUnique.mockResolvedValue({
+        ...DB_ORDER,
+        clientRequestId: "key-race",
+      });
+
+      const replay = await service.create({
+        ...INPUT,
+        clientRequestId: "key-race",
+      });
+
+      expect(replay.orderId).toBe("ord_demo");
+      expect(service.listAll().map((o) => o.orderId)).toEqual(["ord_demo"]);
     });
 
     it("warms idempotencyIndex from DB on boot so cross-process replays hit the cache", async () => {
