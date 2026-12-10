@@ -6,6 +6,8 @@ Related:
 
 - [Real-Stack E2E Certification for Single-Cup Live Order Rain](live-traffic-visualizer-e2e-certification.md)
 - [Punch Submodule Integration for Performance Testing](punch-submodule-integration.md)
+- [Visualizer simplification design](../superpowers/specs/2026-12-10-visualizer-simplification-design.md)
+  (the source of CUP-003 to CUP-006 below)
 
 This specification supersedes
 `synchronized-order-visualizer-and-paid-order-rain.md`,
@@ -19,8 +21,8 @@ representation of it:
 
 1. The catalog contains exactly one orderable product, **Cup of Coffee**.
 2. A user selects exactly one cup and then places the order anonymously.
-3. While the interactive selection is open, one cup is the foreground hero in
-   every Visualizer surface.
+3. While the interactive selection is open, one still cup is the foreground
+   hero in the Web App's embedded scene.
 4. Successful order placement removes that foreground cup and emits exactly one
    background falling cup.
 5. The rain layer is always connected and represents all live successfully
@@ -272,76 +274,61 @@ seeded demo users.
 
 ### Requirements
 
-- The BFF MUST expose a narrow semantic interaction contract for the Web App's
-  current selection.
-- The contract MUST represent only:
+- The Web App MUST own the one interactive selection: the Cup of Coffee in
+  the visitor's cart, or none. It MUST send it to its embedded scene with
+  `postMessage`, same origin only:
 
 ```ts
-interface ActiveSelection {
-  readonly selectionId: string;
+// type: "expresso:visualizer-selection"
+type VisualizerSelection = {
   readonly productId: string;
-  readonly quantity: 1;
-  readonly state: "selected";
-  readonly updatedAt: string;
-}
+  readonly product?: { productId: string; name: string; category: string };
+} | null;
 ```
 
-- Selecting Cup of Coffee through the Web App MUST create or replace the one
-  active selection and add the one allowed cart item as one logical user
-  action.
+- The selection MUST be replayed whenever the scene reports ready. While the
+  embed loads, the Web App MUST ask the scene (`expresso:visualizer-ping`)
+  until it answers `expresso:visualizer-ready`; the scene also posts ready
+  once at boot.
+- The BFF MUST NOT expose a selection contract; the scene snapshot carries
+  no selection.
+- Selecting Cup of Coffee through the Web App MUST add the one allowed cart
+  item as one logical user action.
 - The Web App MUST not offer a normal transition from `selected` except Place
   Order.
-- Checkout MUST correlate and close the Web App selection without relying on a
-  customer name.
-- Browser loss, failed transport, or process restart MAY use deterministic
-  recovery cleanup. Such cleanup is technical recovery, not another
-  user-visible completion path.
-- Ordinary cart traffic without an interactive selection signal MUST NOT become
-  a foreground cup. This is what prevents k6's in-progress carts from appearing.
-- The contract MUST contain no k6 run, scenario, VU, iteration, or source-type
-  field.
+- Ordinary cart traffic, from k6 or any other client, MUST NOT become a
+  foreground cup. The hero comes only from the page's own message, so it
+  cannot.
+- The message MUST contain no k6 run, scenario, VU, iteration, or
+  source-type field.
 
 ### Acceptance criteria
 
-- A Web App selection is visible as one active selection in the BFF projection.
-- An equivalent k6 cart request creates no active interactive selection.
-- At most one active selection exists for the current product experience.
-- Successful correlated order placement removes it.
+- A Web App selection shows one hero cup in that page's embedded scene.
+- An equivalent k6 cart request shows no hero anywhere.
+- At most one hero exists per embedded scene.
+- Successful order placement clears the selection.
 
 ## CUP-004: Canonical scene projection
 
 ### Requirements
 
 - The BFF MUST publish one canonical Visualizer projection through a snapshot
-  and its existing domain-state update transport.
-- The projection MUST contain at least:
-
-```ts
-interface VisualizerProjection {
-  readonly revision: number;
-  readonly activeSelection: ActiveSelection | null;
-  readonly recentPlacedOrders: readonly {
-    readonly orderId: string;
-    readonly placedAt: string;
-  }[];
-  readonly placedOrderTotal: number;
-}
-```
-
-- `revision` MUST identify semantic BFF state, not an animation frame.
-- `recentPlacedOrders` MUST be bounded, ordered deterministically, and preserve
-  stable order identity across snapshots and reconnects.
-- `placedOrderTotal` MUST include all successfully placed orders, including
-  those outside the recent window and those placed by k6.
-- The foreground hero MUST be derived only from `activeSelection`.
+  (`GET /visualization`) and its domain-state update stream
+  (`GET /visualization/events`): the `VisualizationScene`.
+- Its `recentOrders` MUST be bounded, ordered newest first, and preserve
+  stable order identity (`orderId`) across snapshots and reconnects. Each
+  order carries `temperature` and `coolsAt`.
+- `orderAggregates.totalCount` MUST include all successfully placed orders,
+  including those outside the recent window and those placed by k6.
 - Background rain MUST be derived only from newly observed placed-order
-  identities.
+  identities in that projection.
 - Products, carts, HTTP requests, workflow iterations, and fulfillment status
   transitions MUST NOT independently spawn cups.
 
 ### Acceptance criteria
 
-- The same unchanged snapshot yields the same semantic state on all surfaces.
+- The same unchanged snapshot yields the same scene on all surfaces.
 - Replaying a snapshot does not create duplicate rain cups.
 - One committed order adds one identity and increments the total exactly once.
 
@@ -349,22 +336,26 @@ interface VisualizerProjection {
 
 ### Requirements
 
-- While `activeSelection` is non-null, the scene MUST display exactly one Cup
-  of Coffee as the main foreground object.
+- While the selection is non-null, the embedded scene MUST display exactly
+  one Cup of Coffee as the main foreground object, standing still: no spin,
+  no spawn animation, and no motion toward the camera.
 - The hero cup MUST be visually distinguishable from background rain.
-- All surfaces MUST converge on the same selection identity and BFF revision.
-- After successful Place Order, that hero cup MUST disappear before or as the
-  corresponding background rain cup is spawned.
-- With no active selection, no persisted order, product fallback, cart item, or
-  k6 activity may be promoted into the hero position.
+- After successful Place Order, the hero cup MUST disappear on the next
+  render, without waiting for the cart refetch. The background rain cup for
+  that order arrives through the projection and MAY appear before or after
+  the hero leaves; the two are not correlated.
+- With no selection, no persisted order, product fallback, cart item, or k6
+  activity may be promoted into the hero position.
+- A selection whose product is not a drink MUST show no hero.
 
 ### Acceptance criteria
 
-- Selecting the product produces one hero cup on standalone, homepage, and
-  `/visualizer`.
+- Selecting the product produces one still hero cup in the embedded scene;
+  the standalone scene, which has no parent page, shows none.
 - A second hero cup cannot be produced.
 - A k6 iteration never produces a hero cup.
-- Placing the order returns all surfaces to no-selection foreground state.
+- Placing the order removes the hero even when the cart refetch never
+  answers.
 
 ## CUP-006: Always-on placed-order rain
 
@@ -373,31 +364,34 @@ interface VisualizerProjection {
 - The background rain layer and its domain subscription MUST start with the
   scene and remain enabled regardless of Web App activity.
 - Every newly observed placed order MUST produce exactly one rain cup per
-  connected surface.
-- Rain cup identity MUST be correlated by immutable `orderId` and `placedAt`.
+  connected surface, subject to the bounds below.
+- Rain cup identity MUST be correlated by immutable `orderId`.
 - Orders from the Web App, k6, or another ordinary API client MUST receive
-  identical rain treatment.
+  identical rain treatment; the visitor's own order has no separate path.
+- A rain cup MUST steam while its order is hot (browser clock before
+  `coolsAt`), and MUST leave 0.9 s after the later of its landing and its
+  order's `coolsAt`. A cold order's cup falls without steam and leaves 0.9 s
+  after landing.
 - Intermediate catalog, cart, checkout-attempt, health, and generic HTTP
   requests MUST produce zero cups.
 - A k6 iteration is not a visual identity. Only its final successfully placed
   order can produce a cup.
 - Snapshot replay, SSE retry, duplicate delivery, and reconnect MUST be
-  deduplicated within the page session.
-- Active Three.js rain objects and queued animations MUST be bounded. Completed
-  animation objects MAY be recycled or removed; historical truth remains in
-  `placedOrderTotal`.
-- Under the declared supported order rate, order identities MUST NOT be sampled
-  or silently dropped. Playback MAY queue or coalesce timing, but one order
-  remains one observable rain event.
+  deduplicated within the page session. The first snapshot after a page
+  load seeds the identities already seen and produces no cup.
+- Active Three.js rain objects and queued animations MUST be bounded: seven
+  cups on the floor, the oldest making room, and ten waiting to spawn, the
+  oldest waiting dropped. Historical truth remains in
+  `orderAggregates.totalCount`.
 - No pause, resume, or clear control may disable the canonical live rain.
 
 ### Acceptance criteria
 
 - With zero traffic, the rain connection is healthy, the layer is enabled, and
   no synthetic cup falls.
-- One successful order produces exactly one cup.
-- Ten successful orders produce ten correlated rain events, subject to bounded
-  animation scheduling.
+- One successful order produces exactly one cup, which steams while the
+  order is hot and leaves 0.9 s after it cooled.
+- A burst larger than the bounds shows its newest orders.
 - Reconnect and replay do not increase the count for already seen identities.
 
 ## CUP-007: One renderer on all surfaces

@@ -10,12 +10,13 @@
 // no failure treatment: an order only appears in `recentOrders` once it has
 // been successfully, atomically placed.
 //
-// A landed cup stays on its floor spot and steams while its order is hot,
-// then leaves at the order's `coolsAt`. Snapshots arrive only on domain
-// events, never on the clock, so the deadline is checked every frame; that
-// also ends the steam on the first frame after a hidden tab resumes. A cold
-// order's cup lands and leaves after SETTLE_MS. Steam means time since
-// placement only.
+// Every placed order gets the same treatment, the visitor's own included:
+// its cup comes from a snapshot, lands on a floor spot, and steams while the
+// order is hot. It stays LINGER_MS after the later of its landing and its
+// order's `coolsAt`, then leaves. Snapshots arrive only on domain events,
+// never on the clock, so the deadline is checked every frame against the
+// browser clock; a hidden tab that resumes past the linger removes the cup
+// on its first frame. Steam means time since placement only.
 import { ESPRESSO_PALETTE } from "../materials.js";
 import { buildEspressoGroup } from "../objects/espresso-cup.js";
 import { buildSteamGroup, animateSteam } from "../objects/steam.js";
@@ -23,8 +24,9 @@ import { disposeObject } from "../objects/disposal.js";
 
 const FALL_SPEED    = 0.9;  // world units / second
 const FLOOR_Y        = 0.02;
-const SETTLE_MS      = 900; // minimum time on the floor before a cold cup leaves
+const LINGER_MS      = 900; // time a cup stays once it has landed and cooled
 const MAX_SEEN       = 500; // bound on the "already rained" orderId memory
+const PENDING_CAP    = 10;  // cups waiting to spawn; a burst keeps its newest
 const RAIN_SCALE     = 0.4; // smaller than the foreground hero (HERO_SCALE in
                              // layout/render.js) so rain is never mistaken
                              // for the interactive cup
@@ -47,12 +49,14 @@ const FLOOR_SPOTS = [
   z: Math.cos(CAMERA_AZIMUTH) * toward - Math.sin(CAMERA_AZIMUTH) * across,
 }));
 
-// Wall-clock ms until which an order steams. A cold order never steams; a
-// hot order without a deadline steams until a snapshot supplies one.
+// Wall-clock ms until which an order steams, which is also when it cooled.
+// A hot order without a deadline steams until a snapshot supplies one. A
+// cold order keeps its known `coolsAt`, capped at the browser's now, so a
+// server clock running ahead never makes a cold cup steam.
 function deadlineOf(order) {
-  if (order.temperature !== "hot") return -Infinity;
   const coolsAt = Date.parse(order.coolsAt);
-  return Number.isFinite(coolsAt) ? coolsAt : Infinity;
+  if (order.temperature === "hot") return Number.isFinite(coolsAt) ? coolsAt : Infinity;
+  return Number.isFinite(coolsAt) ? Math.min(coolsAt, Date.now()) : -Infinity;
 }
 
 export function createRainRenderer({ rainGroup }) {
@@ -88,18 +92,22 @@ export function createRainRenderer({ rainGroup }) {
     group.rotation.y = CAMERA_AZIMUTH;
     group.add(buildSteamGroup());
     group.position.set(FLOOR_SPOTS[spot].x, SPAWN_Y, FLOOR_SPOTS[spot].z);
-    group.userData = { orderId, spot, state: "falling", landedAt: null, hotUntil };
+    group.userData = { orderId, spot, state: "falling", landedWall: null, hotUntil };
     rainGroup.add(group);
   }
 
   // A snapshot may carry an order whose cup is still queued or already on
-  // the floor.
-  function updateDeadline(orderId, hotUntil) {
+  // the floor; its deadline follows the newest snapshot. A cold order's
+  // deadline only moves earlier: with the server's clock ahead, each cold
+  // snapshot caps it at the browser's now, which would otherwise keep
+  // pushing the linger back under a stream of snapshots.
+  function updateDeadline(orderId, hotUntil, cold) {
+    const next = (current) => (cold ? Math.min(current, hotUntil) : hotUntil);
     for (const entry of pending) {
-      if (entry.orderId === orderId) entry.hotUntil = hotUntil;
+      if (entry.orderId === orderId) entry.hotUntil = next(entry.hotUntil);
     }
     for (const cup of rainGroup.children) {
-      if (cup.userData.orderId === orderId) cup.userData.hotUntil = hotUntil;
+      if (cup.userData.orderId === orderId) cup.userData.hotUntil = next(cup.userData.hotUntil);
     }
   }
 
@@ -111,7 +119,9 @@ export function createRainRenderer({ rainGroup }) {
   // seenOrderIds keeps it from repeating the ones already rained.
   function handleScene(scene) {
     const orders = scene?.recentOrders ?? [];
-    for (const order of orders) updateDeadline(order.orderId, deadlineOf(order));
+    for (const order of orders) {
+      updateDeadline(order.orderId, deadlineOf(order), order.temperature !== "hot");
+    }
     if (!hasBaseline) {
       for (const order of orders) rememberSeen(order.orderId);
       hasBaseline = true;
@@ -124,6 +134,7 @@ export function createRainRenderer({ rainGroup }) {
       rememberSeen(order.orderId);
       pending.push({ orderId: order.orderId, hotUntil: deadlineOf(order) });
     }
+    while (pending.length > PENDING_CAP) pending.shift();
   }
 
   function tick(now, wallNow = Date.now()) {
@@ -145,9 +156,9 @@ export function createRainRenderer({ rainGroup }) {
         if (cupGroup.position.y <= FLOOR_Y) {
           cupGroup.position.y = FLOOR_Y;
           ud.state = "landed";
-          ud.landedAt = now;
+          ud.landedWall = wallNow;
         }
-      } else if (ud.state === "landed" && !hot && now - ud.landedAt > SETTLE_MS) {
+      } else if (!hot && wallNow >= Math.max(ud.landedWall, ud.hotUntil) + LINGER_MS) {
         disposeCup(cupGroup);
       }
     }

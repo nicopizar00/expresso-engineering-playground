@@ -10,10 +10,8 @@
 //   • layout/render.js      — postMessage-driven selection hero
 //   • layout/rain-render.js — placed-order falling-cup rain (CUP-006)
 //   • transport.js          — SSE primary + polling fallback
-//   • fallback.js           — offline typed scene
 
 import * as THREE from "three";
-import { FALLBACK_SCENE } from "./fallback.js";
 import { ROOM, buildRoom } from "./objects/room.js";
 import { createRenderer } from "./layout/render.js";
 import { initTransport } from "./transport.js";
@@ -23,7 +21,6 @@ import { createRainRenderer } from "./layout/rain-render.js";
 const stage     = document.getElementById("stage");
 const statusEl  = document.getElementById("status");
 const reloadBtn = document.getElementById("reload");
-const sampleLabel = document.getElementById("sample-scene");
 
 // Three.js scene bootstrap
 const scene = new THREE.Scene();
@@ -65,28 +62,19 @@ const rainGroup = new THREE.Group();
 scene.add(rainGroup);
 const rainRenderer = createRainRenderer({ rainGroup });
 
+// Only real snapshots reach onScene: a failed first fetch renders nothing,
+// so the rain baseline waits for the first real snapshot.
 const transport = initTransport({
   onScene(sceneData) {
     renderScene(sceneData);
-    // The offline fallback scene draws mock objects; say so, in embed mode
-    // too, until a real snapshot replaces it.
-    if (sampleLabel) sampleLabel.hidden = sceneData !== FALLBACK_SCENE;
-    // The offline/mock fallback scene (identity check — transport.js passes
-    // this exact object) must never seed or perturb the rain baseline: it
-    // always has an empty recentOrders, so treating it as a real snapshot
-    // would lock in an empty "already seen" set and rain the entire real
-    // order history in one burst the moment the BFF becomes reachable.
     try {
-      if (sceneData !== FALLBACK_SCENE) rainRenderer.handleScene(sceneData);
+      rainRenderer.handleScene(sceneData);
     } catch {
       // Rain is decorative; a failure here must never degrade the
       // domain-state path that `renderScene` already completed above.
     }
   },
-  sceneObjectCount: () => dataGroup.children.length,
   statusEl,
-  dataGroup,
-  fallbackScene: FALLBACK_SCENE,
 });
 
 // One frame loop: advance the rain, then paint the whole scene.

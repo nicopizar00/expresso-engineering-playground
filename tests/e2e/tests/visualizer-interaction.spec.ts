@@ -44,6 +44,12 @@ declare global {
   interface Window {
     __visualizerTest: {
       snapshot: () => Snapshot;
+      // latestActivityAt of every snapshot the scene rendered, in order.
+      scenes: () => number[];
+      simulateBurst: (count: number) => {
+        seen: string[];
+        floor: Array<{ id: string; state: string }>;
+      };
       simulateDedupe: () => {
         baseline: string[];
         first: string[];
@@ -70,8 +76,21 @@ async function installScene(
     sceneDown?: boolean;
     // After a successful checkout, GET /cart never answers.
     holdCartRefetch?: boolean;
+    // The first stream request fails and the first poll waits for
+    // releasePoll(), then answers with an older snapshot than the stream's.
+    staleFirstPoll?: boolean;
+    // With staleFirstPoll: the retried stream sends a frame whose products
+    // is not a list.
+    malformedStream?: boolean;
   } = {},
 ) {
+  let streamRequests = 0;
+  let pollRequests = 0;
+  let releasePoll = () => {};
+  const pollGate = new Promise<void>((resolve) => {
+    releasePoll = resolve;
+  });
+  if (!options.staleFirstPoll) releasePoll();
   let cartRefetchHangs = false;
   let sceneIsDown = Boolean(options.sceneDown);
   const restoreScene = () => {
@@ -94,7 +113,7 @@ async function installScene(
   });
   if (!options.delayAdd) releaseAdd();
 
-  const scene = () => ({
+  const scene = (latestActivityAt = Date.parse(timestamp)) => ({
     products: [
       { ...product, status: "ok" },
       { ...secondProduct, status: "ok", assetConfig: { bodyH: 0.42 } },
@@ -110,7 +129,7 @@ async function installScene(
       temperatureCounts: { hot: sceneOrders.length, cold: 0 },
     },
     cart: null,
-    latestActivityAt: Date.parse(timestamp),
+    latestActivityAt,
   });
   await page.addInitScript(() => localStorage.removeItem("expresso_demo_mode"));
   await page.route("**/viz/**", async (route) => {
@@ -144,11 +163,27 @@ async function installScene(
       return json({ items: [product, secondProduct] });
     if (endpoint.startsWith("/visualization") && sceneIsDown)
       return json({ message: "Service Unavailable" }, 503);
+    if (endpoint === "/visualization" && options.staleFirstPoll) {
+      pollRequests += 1;
+      if (pollRequests === 1) {
+        await pollGate;
+        return json({ scene: scene(1) });
+      }
+      return json({ scene: scene(3) });
+    }
     if (endpoint === "/visualization") return json({ scene: scene() });
     if (endpoint === "/visualization/events") {
+      streamRequests += 1;
+      if (options.staleFirstPoll && streamRequests === 1)
+        return json({ message: "Service Unavailable" }, 503);
+      const frameScene = options.malformedStream
+        ? { ...scene(99), products: {} }
+        : options.staleFirstPoll
+          ? scene(2)
+          : scene();
       return route.fulfill({
         contentType: "text/event-stream",
-        body: `data: ${JSON.stringify({ scene: scene() })}\n\n`,
+        body: `data: ${JSON.stringify({ scene: frameScene })}\n\n`,
       });
     }
     if (endpoint === "/cart/items" && request.method() === "POST") {
@@ -198,7 +233,7 @@ async function installScene(
     if (order) return json(order);
     return json({ message: "Unknown test endpoint" }, 404);
   });
-  return { releaseScene, releaseAdd, restoreScene };
+  return { releaseScene, releaseAdd, restoreScene, releasePoll };
 }
 
 function makeOrder(orderId: string, selected: typeof product) {
@@ -470,19 +505,92 @@ test("a snapshot seeds the baseline once and replays rain nothing twice", async 
   ).toEqual({ baseline: [], first: ["a"], replay: ["a"], reloaded: [] });
 });
 
-test("the offline scene is labelled as a sample until live data arrives", async ({
+test("the scene is empty and says offline when the BFF is down on first load", async ({
   page,
 }) => {
   const { restoreScene } = await installScene(page, { sceneDown: true });
   await page.goto("/");
-  await sceneFrame(page);
-  const label = page
-    .frameLocator('[data-testid="visualizer-iframe"]')
-    .locator("#sample-scene");
-  await expect(label).toBeVisible();
-  await expect(label).toHaveText("Sample scene · live data unavailable");
+  await expect(page.getByTestId("visualizer-status")).toHaveText("Ready");
+  const frame = await sceneFrame(page);
+  await expect(frame.locator("#status")).toHaveText("offline");
+  await expect(frame.locator("#sample-scene")).toHaveCount(0);
+  expect((await snapshot(frame)).hero).toBeNull();
+  expect((await snapshot(frame)).rain).toEqual([]);
+
+  // The first real snapshot seeds the rain baseline: old orders never rain.
   restoreScene();
-  await expect(label).toBeHidden({ timeout: 5000 });
+  await expect(frame.locator("#status")).toContainText("live", {
+    timeout: 10_000,
+  });
+  await page.waitForTimeout(500);
+  expect((await snapshot(frame)).rain).toEqual([]);
+});
+
+test("a poll that finishes after the stream took over is not rendered", async ({
+  page,
+}) => {
+  const { releasePoll } = await installScene(page, { staleFirstPoll: true });
+  await page.goto("/");
+  await expect(page.getByTestId("visualizer-status")).toHaveText("Ready");
+  const frame = await sceneFrame(page);
+  const scenes = () => frame.evaluate(() => window.__visualizerTest.scenes());
+  // The stream retries after 5 s and delivers snapshot 2.
+  await expect.poll(scenes, { timeout: 10_000 }).toContain(2);
+  releasePoll();
+  await page.waitForTimeout(3_000);
+  const seen = await scenes();
+  expect(seen.slice(seen.indexOf(2))).not.toContain(1);
+});
+
+test("a malformed stream frame neither renders nor drops the poll in flight", async ({
+  page,
+}) => {
+  let streams = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/bff/visualization/events")
+      streams += 1;
+  });
+  const { releasePoll } = await installScene(page, {
+    staleFirstPoll: true,
+    malformedStream: true,
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("visualizer-status")).toHaveText("Ready");
+  const frame = await sceneFrame(page);
+  const scenes = () => frame.evaluate(() => window.__visualizerTest.scenes());
+  // The retried stream (after 5 s) sends the malformed frame.
+  await expect.poll(() => streams, { timeout: 10_000 }).toBeGreaterThan(1);
+  await page.waitForTimeout(500);
+  releasePoll();
+  await expect.poll(scenes, { timeout: 3_000 }).toContain(1);
+  expect(await scenes()).not.toContain(99);
+});
+
+test("a stream that ends starts polling", async ({ page }) => {
+  let polls = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/bff/visualization")
+      polls += 1;
+  });
+  await installScene(page);
+  await openScene(page);
+  const before = polls;
+  await expect.poll(() => polls, { timeout: 3_000 }).toBeGreaterThan(before);
+});
+
+test("a burst queues the newest ten and the floor keeps the newest seven", async ({
+  page,
+}) => {
+  await installScene(page);
+  const frame = await openScene(page);
+  const { seen, floor } = await frame.evaluate(() =>
+    window.__visualizerTest.simulateBurst(15),
+  );
+  const ids = (count: number) =>
+    Array.from({ length: count }, (_, i) => `stack-${i}`).sort();
+  expect(seen).toEqual(ids(10));
+  expect(floor.map((cup) => cup.id).sort()).toEqual(ids(7));
+  for (const cup of floor) expect(cup.state).toBe("landed");
 });
 
 test("the cup appears once a delayed add response arrives", async ({
@@ -533,7 +641,16 @@ function inspectRain(group) {
     height: new THREE.Box3().setFromObject(cup).getSize(new THREE.Vector3()).y,
   }));
 }
+const renderedScenes = [];
+{
+  const handleScene = rainRenderer.handleScene;
+  rainRenderer.handleScene = (sceneData) => {
+    renderedScenes.push(sceneData?.latestActivityAt);
+    return handleScene(sceneData);
+  };
+}
 window.__visualizerTest = {
+  scenes: () => [...renderedScenes],
   simulateDedupe() {
     const ids = (group) => group.children.map(cup => cup.userData.orderId);
     const snapshotWith = (...orderIds) => ({ recentOrders: orderIds.map(orderId => ({ orderId })) });
@@ -561,6 +678,25 @@ window.__visualizerTest = {
       camera: { position: camera.position.toArray(), quaternion: camera.quaternion.toArray(), fov: camera.fov },
       hero: dataGroup.children[0] ? inspectGroup(dataGroup.children[0]) : null,
       rain: inspectRain(rainGroup),
+    };
+  },
+  // One snapshot carrying count new hot orders, newest first (stack-0 is
+  // the newest), played until the queue drains and every cup has landed.
+  simulateBurst(count) {
+    const group = new THREE.Group();
+    const rain = createRainRenderer({ rainGroup: group });
+    rain.handleScene({ recentOrders: [] });
+    const coolsAt = new Date(Date.now() + 600000).toISOString();
+    rain.handleScene({ recentOrders: Array.from({ length: count }, (_, i) =>
+      ({ orderId: 'stack-' + i, temperature: 'hot', coolsAt })) });
+    const seen = new Set();
+    for (let now = 0; now <= count * 150 + 8000; now += 150) {
+      rain.tick(now);
+      for (const cup of group.children) seen.add(cup.userData.orderId);
+    }
+    return {
+      seen: [...seen].sort(),
+      floor: group.children.map(cup => ({ id: cup.userData.orderId, state: cup.userData.state })),
     };
   },
 };

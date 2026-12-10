@@ -421,9 +421,9 @@ Steps:
 Expected:
 
 - The iframe `src` is `/viz/index.html?embed=1`, not a direct `:3002` URL,
-  and the stage header shows a Connected badge.
+  and the stage header shows a Ready badge.
 - Both `/viz` files return 200. The standalone page shows its status line as
-  `live (sse) · N objects`.
+  `live (sse)`.
 - With an empty cart the embedded room has no hero cup.
 - Open Standalone opens `http://localhost:3002`.
 - The iframe is the same DOM node after every switch.
@@ -455,9 +455,7 @@ Expected:
 - Reload redraws the room with no foreground cup and no falling cup.
 - The second window's order drops one smaller cup in the first window's
   embedded scene within a few seconds. The 35 s wait does not change this:
-  the scene's stream outlives a quiet spell. (The visitor's own cup in the
-  first window drops without the stream, so only another window's order
-  checks it.)
+  the scene's stream outlives a quiet spell.
 
 Pass criterion: the scene reacts to selecting and ordering the cup, and to
 another visitor's order after a quiet spell, without a manual reload.

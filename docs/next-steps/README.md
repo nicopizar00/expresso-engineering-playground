@@ -37,15 +37,15 @@ git grep -n "TODO(next-steps/"
    phones and tablets; remaining: checkout in the cart drawer on phones,
    camera framing for the band, and scene cost on low-end phones.
 10. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
-    with its BFF stream, so the scene reconnects, and the visitor's own cup
-    drops without the stream; remaining: a heartbeat and watchdog with the
-    Phase 3 contract work, and removing the stream route once Next.js fixes
-    its rewrite proxy.
+    with its BFF stream, so the scene reconnects; remaining: a heartbeat and
+    watchdog with the Phase 3 contract work, and removing the stream route
+    once Next.js fixes its rewrite proxy.
 
 ## Done
 
 | Iteration                                    | Record                                                                           |
 | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| Visualizer simplification (2026-12-10)       | [visualizer-simplification.md](visualizer-simplification.md)                     |
 | Load profiles (2026-12-09)                   | [load-profiles.md](load-profiles.md)                                             |
 | UAT remediation R1 to R16 (2026-12-06)       | [uat-remediation.md](uat-remediation.md)                                         |
 | PS1 Espresso Cup, fixed camera (2026-10-10)  | [ps1-espresso-cup.md](ps1-espresso-cup.md)                                       |

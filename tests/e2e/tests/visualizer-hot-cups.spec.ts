@@ -47,9 +47,34 @@ type Snapshot = {
   heroDistance: number | null;
 };
 
+type LabCup = {
+  id: string;
+  state: string;
+  steaming: boolean;
+  landedWall: number | null;
+};
+type LabOrder = {
+  orderId: string;
+  temperature: "hot" | "cold";
+  coolsAt: string;
+};
+
 declare global {
   interface Window {
-    __hotCupTest: { snapshot: () => Snapshot };
+    __hotCupTest: {
+      snapshot: () => Snapshot;
+      // A private rain renderer driven by hand: `wall` is the browser clock
+      // the renderer reads, so a test controls time exactly.
+      lab: {
+        start: () => void;
+        scene: (orders: LabOrder[]) => void;
+        fall: (wallMinusNow: number) => void;
+        at: (wall: number) => void;
+        cups: () => LabCup[];
+        // Pins Date.now(), which the renderer reads for a cold deadline.
+        clock: (wall: number) => void;
+      };
+    };
   }
 }
 
@@ -175,6 +200,144 @@ async function postToVisualizer(page: Page, message: unknown) {
 }
 
 const LANDING = { intervals: [100], timeout: 10_000 };
+
+// Lab time: a fixed wall clock in the past, so the renderer's own reading
+// of the real clock (a cold order's deadline) never overlaps it.
+const T = Date.parse("2026-01-01T00:00:00.000Z");
+const labOrder = (
+  orderId: string,
+  temperature: "hot" | "cold",
+  coolsAt: number,
+): LabOrder => ({
+  orderId,
+  temperature,
+  coolsAt: new Date(coolsAt).toISOString(),
+});
+const lab = {
+  start: (frame: Frame) =>
+    frame.evaluate(() => window.__hotCupTest.lab.start()),
+  scene: (frame: Frame, orders: LabOrder[]) =>
+    frame.evaluate((o) => window.__hotCupTest.lab.scene(o), orders),
+  fall: (frame: Frame, wallMinusNow: number) =>
+    frame.evaluate((w) => window.__hotCupTest.lab.fall(w), wallMinusNow),
+  at: (frame: Frame, wall: number) =>
+    frame.evaluate((w) => window.__hotCupTest.lab.at(w), wall),
+  cups: (frame: Frame) => frame.evaluate(() => window.__hotCupTest.lab.cups()),
+  clock: (frame: Frame, wall: number) =>
+    frame.evaluate((w) => window.__hotCupTest.lab.clock(w), wall),
+};
+
+// One hot order with `coolsAt = T` that has landed well before T.
+async function landedHotCup(frame: Frame) {
+  await lab.start(frame);
+  await lab.scene(frame, []);
+  await lab.scene(frame, [labOrder("o", "hot", T)]);
+  await lab.fall(frame, T - 10_000);
+  expect(await lab.cups(frame)).toMatchObject([
+    { id: "o", state: "landed", steaming: true },
+  ]);
+}
+
+test("a landed cup stops steaming at coolsAt and leaves 900 ms later", async ({
+  page,
+}) => {
+  await installScene(page, []);
+  const frame = await openScene(page);
+  await landedHotCup(frame);
+
+  await lab.at(frame, T - 1);
+  expect(await lab.cups(frame)).toMatchObject([{ steaming: true }]);
+  await lab.at(frame, T);
+  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
+  await lab.at(frame, T + 899);
+  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
+  await lab.at(frame, T + 900);
+  expect(await lab.cups(frame)).toEqual([]);
+});
+
+test("a later cold snapshot keeps the known coolsAt", async ({ page }) => {
+  await installScene(page, []);
+  const frame = await openScene(page);
+  await landedHotCup(frame);
+
+  await lab.at(frame, T + 100);
+  await lab.scene(frame, [labOrder("o", "cold", T)]);
+  await lab.at(frame, T + 899);
+  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
+  await lab.at(frame, T + 900);
+  expect(await lab.cups(frame)).toEqual([]);
+});
+
+test("a tab that resumes after the linger removes the cup on its first frame", async ({
+  page,
+}) => {
+  await installScene(page, []);
+  const frame = await openScene(page);
+  await landedHotCup(frame);
+
+  await lab.at(frame, T + 60_000);
+  expect(await lab.cups(frame)).toEqual([]);
+});
+
+test("a cold order stays 900 ms after landing", async ({ page }) => {
+  await installScene(page, []);
+  const frame = await openScene(page);
+  await lab.start(frame);
+  await lab.scene(frame, []);
+  await lab.scene(frame, [labOrder("o", "cold", T - 60_000)]);
+  await lab.fall(frame, T - 10_000);
+  const [landed] = await lab.cups(frame);
+  expect(landed).toMatchObject({ id: "o", state: "landed", steaming: false });
+  const landedWall = landed!.landedWall!;
+
+  await lab.at(frame, landedWall + 899);
+  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
+  await lab.at(frame, landedWall + 900);
+  expect(await lab.cups(frame)).toEqual([]);
+});
+
+test("repeated cold snapshots do not extend the linger", async ({ page }) => {
+  await installScene(page, []);
+  const frame = await openScene(page);
+  await lab.start(frame);
+  await lab.clock(frame, T - 10_000);
+  await lab.scene(frame, []);
+  // The server's clock runs ahead: the order is cold, its coolsAt still
+  // ahead of this browser's clock.
+  const order = labOrder("o", "cold", T + 3_600_000);
+  await lab.scene(frame, [order]);
+  await lab.fall(frame, T - 10_000);
+  const [landed] = await lab.cups(frame);
+  const landedWall = landed!.landedWall!;
+
+  // Snapshots keep coming (other orders under load), each calling it cold.
+  for (let wall = landedWall + 100; wall < landedWall + 900; wall += 100) {
+    await lab.clock(frame, wall);
+    await lab.scene(frame, [order]);
+    await lab.at(frame, wall);
+  }
+  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
+  await lab.clock(frame, landedWall + 900);
+  await lab.scene(frame, [order]);
+  await lab.at(frame, landedWall + 900);
+  expect(await lab.cups(frame)).toEqual([]);
+});
+
+test("a cold order with coolsAt ahead of the browser clock never steams", async ({
+  page,
+}) => {
+  await installScene(page, []);
+  const frame = await openScene(page);
+  const realNow = await frame.evaluate(() => Date.now());
+  await lab.start(frame);
+  await lab.scene(frame, []);
+  // The server's clock runs ahead: it calls the order cold already.
+  await lab.scene(frame, [labOrder("o", "cold", realNow + 3_600_000)]);
+  await lab.fall(frame, realNow);
+  expect(await lab.cups(frame)).toMatchObject([
+    { id: "o", state: "landed", steaming: false },
+  ]);
+});
 
 test("a placed order's cup lands and keeps steaming while the order is hot", async ({
   page,
@@ -348,7 +511,43 @@ function steamCount(group) {
   group.traverse(object => { if (object.name === 'steam') count++; });
   return count;
 }
+const hotCupLab = (() => {
+  let group = null;
+  let rain = null;
+  let now = 0;
+  return {
+    start() {
+      group = new THREE.Group();
+      rain = createRainRenderer({ rainGroup: group });
+      now = 0;
+    },
+    scene(orders) { rain.handleScene({ recentOrders: orders }); },
+    // Tick every 100 ms until every cup has landed.
+    fall(wallMinusNow) {
+      for (let i = 0; i < 200; i++) {
+        rain.tick(now, now + wallMinusNow);
+        now += 100;
+        if (group.children.length > 0 &&
+            group.children.every(cup => cup.userData.state === 'landed')) return;
+      }
+    },
+    at(wall) {
+      rain.tick(now, wall);
+      now += 100;
+    },
+    clock(wall) { Date.now = () => wall; },
+    cups() {
+      return group.children.map(cup => ({
+        id: cup.userData.orderId,
+        state: cup.userData.state,
+        steaming: Boolean(cup.getObjectByName('steam')?.visible),
+        landedWall: cup.userData.landedWall ?? null,
+      }));
+    },
+  };
+})();
 window.__hotCupTest = {
+  lab: hotCupLab,
   snapshot() {
     const hero = dataGroup.children[0];
     return {

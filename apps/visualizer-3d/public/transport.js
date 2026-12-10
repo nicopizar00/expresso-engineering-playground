@@ -14,37 +14,50 @@ const SSE_RETRY_MS     = 5000;
 // initTransport — SSE primary, polling fallback.
 //
 // Status strings written to statusEl (contract documented in index.html):
-//   • "live (sse) · N object/s"     — SSE typed snapshot rendered
-//   • "live · N object/s"           — polling tick rendered
-//   • "polling…"                    — poll tick in flight
-//   • "error · <message>"           — failed tick when scene already populated
-//   • "offline · N mock object/s"   — first-load fetch failed → fallbackScene
+//   • "live (sse)"        — an SSE snapshot rendered
+//   • "live"              — a polled snapshot rendered
+//   • "polling…"          — a poll is in flight
+//   • "error · <message>" — a failed poll after a snapshot rendered (the scene
+//                           keeps it and retries)
+//   • "offline"           — no snapshot has rendered yet and the poll failed
+//
+// Once an SSE snapshot has arrived, a poll response that was already in
+// flight is dropped: it is older and would overwrite product data and
+// cooling deadlines.
 //
 // State is encapsulated in this factory closure; nothing leaks to module scope.
 // =============================================================================
-export function initTransport({
-  onScene,
-  sceneObjectCount,
-  statusEl,
-  dataGroup,
-  fallbackScene,
-}) {
+export function initTransport({ onScene, statusEl }) {
   let inflight       = false;
   let pollHandle     = null;
   let sseSource      = null;
   let sseRetryHandle = null;
+  let rendered       = false;
+  let sseSnapshots   = 0; // valid SSE snapshots received so far
 
   function setStatus(text) {
     if (statusEl) statusEl.textContent = text;
+  }
+
+  function render(sceneData, status) {
+    onScene(sceneData);
+    rendered = true;
+    setStatus(status);
+  }
+
+  // The fields the scene reads must have their shape; anything else is
+  // malformed and never rendered.
+  function isSnapshot(body) {
+    return Boolean(body) && typeof body === "object" &&
+      typeof body.scene === "object" && body.scene !== null &&
+      Array.isArray(body.scene.products) && Array.isArray(body.scene.recentOrders);
   }
 
   async function fetchPayload() {
     const res  = await fetch(`${API_BASE}/visualization`, { headers: { accept: "application/json" } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
-    if (!body || typeof body !== "object" || typeof body.scene !== "object" || body.scene === null) {
-      throw new Error("malformed response");
-    }
+    if (!isSnapshot(body)) throw new Error("malformed response");
     return body;
   }
 
@@ -52,24 +65,14 @@ export function initTransport({
     if (inflight) return;
     inflight = true;
     setStatus("polling…");
+    const sseSnapshotsAtStart = sseSnapshots;
     try {
-      let payload = null;
-      try {
-        payload = await fetchPayload();
-      } catch (err) {
-        if (dataGroup.children.length > 0) { setStatus(`error · ${err.message}`); return; }
-      }
-      if (payload && typeof payload.scene === "object" && payload.scene !== null) {
-        onScene(payload.scene);
-        const count = sceneObjectCount(payload.scene);
-        setStatus(`live · ${count} object${count === 1 ? "" : "s"}`);
-        return;
-      }
-      // Offline: render the typed fallback scene so the showcase exercises the
-      // same dispatcher as a live BFF.
-      onScene(fallbackScene);
-      const count = sceneObjectCount(fallbackScene);
-      setStatus(`offline · ${count} mock object${count === 1 ? "" : "s"}`);
+      const payload = await fetchPayload();
+      if (sseSnapshots !== sseSnapshotsAtStart) return; // the stream took over
+      render(payload.scene, "live");
+    } catch (err) {
+      if (sseSnapshots !== sseSnapshotsAtStart) return;
+      setStatus(rendered ? `error · ${err.message}` : "offline");
     } finally {
       inflight = false;
     }
@@ -101,17 +104,18 @@ export function initTransport({
     });
 
     sseSource.addEventListener("message", (event) => {
+      let body = null;
       try {
-        const body = JSON.parse(event.data);
-        if (!body || typeof body.scene !== "object" || body.scene === null) {
-          throw new Error("malformed");
-        }
-        onScene(body.scene);
-        const count = sceneObjectCount(body.scene);
-        setStatus(`live (sse) · ${count} object${count === 1 ? "" : "s"}`);
+        body = JSON.parse(event.data);
       } catch {
-        void loadAndRender();
+        body = null;
       }
+      if (!isSnapshot(body)) {
+        void loadAndRender();
+        return;
+      }
+      sseSnapshots += 1;
+      render(body.scene, "live (sse)");
     });
 
     // Fires only when a hop ends the connection. A stream that stays open

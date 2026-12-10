@@ -100,7 +100,7 @@ pnpm --filter @mini-commerce/web dev
 
 `apps/visualizer-3d/public/` is a static ESM module graph. `scene.js` is a
 thin orchestrator; per-concern code lives in `materials.js`, `geometry/`,
-`objects/`, `layout/`, `transport.js`, and `fallback.js`. Module map:
+`objects/`, `layout/`, and `transport.js`. Module map:
 [`apps/visualizer-3d/README.md`](apps/visualizer-3d/README.md); art rules in
 [`docs/visualizer/art-direction.md`](docs/visualizer/art-direction.md);
 Classic Espresso cup record in
@@ -108,7 +108,7 @@ Classic Espresso cup record in
 
 New domain assets: add a `docs/next-steps/<topic>.md`, then follow the
 `buildEspressoGroup` + `ESPRESSO_CFG` pattern in `objects/espresso-cup.js`
-and dispatch from `layout/render.js` (or the relevant scene-mesh factory).
+and dispatch from `layout/render.js`.
 
 ## Performance engineering
 
