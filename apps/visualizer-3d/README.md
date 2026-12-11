@@ -99,6 +99,10 @@ snapshot never replaces a newer one.
 `public/` is served verbatim by `nginx:alpine` (no bundler, no Node build
 step). ESM modules under `public/` are resolved natively by the browser via
 the importmap in `index.html`.
+File names carry no content hash, so `nginx/default.conf` sends
+`Cache-Control: no-cache` for every file: the browser revalidates each module
+on load (a 304 when unchanged) and never runs old and new modules together
+after a rebuild.
 
 | File | Owns |
 |---|---|

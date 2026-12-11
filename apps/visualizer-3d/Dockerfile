@@ -14,6 +14,7 @@ FROM nginx:1.27-alpine
 WORKDIR /usr/share/nginx/html
 
 COPY public/ ./
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker-entrypoint.sh /docker-entrypoint.d/40-write-config.sh
 RUN chmod +x /docker-entrypoint.d/40-write-config.sh
 
