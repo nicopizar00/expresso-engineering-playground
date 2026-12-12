@@ -36,6 +36,10 @@ services:
     build:
       context: ../..
       dockerfile: apps/bff/Dockerfile
+      # A hash of the files this image copies, set by ./dev (scripts/pg/revision.py):
+      # ./dev up rebuilds an image whose label differs from the working tree.
+      labels:
+        mini-commerce.source-revision: ${BFF_SOURCE_REVISION:-unknown}
     environment:
       PORT: "${BFF_PORT:-3001}"
       DATABASE_URL: postgres://${POSTGRES_USER:-playground}:${POSTGRES_PASSWORD:-playground}@postgres:5432/${POSTGRES_DB:-mini_commerce_playground}
@@ -76,6 +80,8 @@ services:
         NEXT_PUBLIC_VISUALIZER_URL: ${NEXT_PUBLIC_VISUALIZER_URL:-http://localhost:3002}
         # Gate for the Admin link in the header and /dev page. Empty → hidden.
         NEXT_PUBLIC_PRISMA_STUDIO_URL: ${NEXT_PUBLIC_PRISMA_STUDIO_URL-}
+      labels:
+        mini-commerce.source-revision: ${WEB_SOURCE_REVISION:-unknown}
     environment:
       PORT: "${WEB_PORT:-3000}"
       # Runtime values used by the dev (watch) stage, where `next dev` reads
@@ -117,10 +123,13 @@ services:
     profiles: [visualizer, viz]
     build:
       context: ../../apps/visualizer-3d
+      labels:
+        mini-commerce.source-revision: ${VIZ_SOURCE_REVISION:-unknown}
     environment:
-      # The browser is on the host, so the BFF address must be the
-      # host-reachable URL (NOT the in-container service name `bff`).
-      VIZ_API_BASE_URL: ${VIZ_API_BASE_URL:-http://localhost:3001}
+      # nginx proxies the scene's same-origin /api/bff to this URL from inside
+      # the container, so it is the in-container service name, like the web
+      # app's BFF_INTERNAL_URL.
+      BFF_INTERNAL_URL: ${BFF_INTERNAL_URL:-http://bff:3001}
     ports:
       - "${VIZ_PORT:-3002}:80"
 

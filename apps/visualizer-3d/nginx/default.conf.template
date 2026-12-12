@@ -1,0 +1,44 @@
+# Rendered into /etc/nginx/conf.d/default.conf by the stock nginx entrypoint
+# (envsubst over ${...} names that are set in the environment; nginx's own
+# $variables are left alone).
+
+# The nginx resolver re-resolves the BFF host every 10 s, so a recreated BFF
+# container keeps working and nginx starts before the BFF exists. It ignores
+# search domains: Kubernetes sets BFF_INTERNAL_URL to the Service FQDN.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+
+server {
+    listen       80;
+    listen  [::]:80;
+    server_name  localhost;
+
+    # The scene is an unbundled ES module graph with unhashed file names:
+    # "no-cache" makes the browser revalidate every file on each load (a 304
+    # when unchanged), so a rebuild never leaves it running old and new
+    # modules together.
+    location / {
+        root   /usr/share/nginx/html;
+        index  index.html index.htm;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # The scene calls the BFF at same-origin /api/bff on both surfaces: here
+    # nginx proxies it; under the web app, Next.js does.
+    location /api/bff/ {
+        set $bff_upstream "${BFF_INTERNAL_URL}";
+        rewrite ^/api/bff/(.*)$ /$1 break;
+        proxy_pass $bff_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        # SSE frames go out as the BFF writes them.
+        proxy_buffering off;
+        # The stream has no heartbeat; without this, a quiet stream would be
+        # cut every 60 s and the scene would fall back to polling meanwhile.
+        proxy_read_timeout 1h;
+    }
+
+    error_page   500 502 503 504  /50x.html;
+    location = /50x.html {
+        root   /usr/share/nginx/html;
+    }
+}

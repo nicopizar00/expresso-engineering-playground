@@ -10,6 +10,7 @@
  *   also posts it once at boot, which a page that has not hydrated yet
  *   misses; the ping covers that.
  */
+// scene.js spells these names itself; bridge.test.ts checks that they match.
 export const SELECTION_MESSAGE = "expresso:visualizer-selection";
 export const PING_MESSAGE = "expresso:visualizer-ping";
 export const READY_MESSAGE = "expresso:visualizer-ready";

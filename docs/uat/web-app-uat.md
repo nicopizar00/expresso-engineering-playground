@@ -79,7 +79,9 @@ Record each run in its own file next to this plan, named
   `./dev up full` reuses existing images; use it only when the images match
   the commit under test.
 
-- Confirm the BFF smoke passes 24 of 24 checks:
+- Confirm smoke passes 27 of 27 checks: the 24 BFF checks, the scene files
+  on port 3002 and `/viz`, which fail when the visualizer image is older than
+  the working tree, and the stream through nginx on port 3002:
 
   ```bash
   ./dev smoke

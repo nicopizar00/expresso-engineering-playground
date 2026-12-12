@@ -14,10 +14,12 @@
 **/.pnpm-debug.log
 **/.turbo
 
-# Build outputs
+# Build outputs and host caches
 **/dist
 **/.next
 **/coverage
+**/*.tsbuildinfo
+**/.DS_Store
 
 # Version control & editor
 .git

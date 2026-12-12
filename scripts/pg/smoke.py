@@ -1,6 +1,10 @@
-"""smoke — hit every active endpoint and verify status codes + SSE frame.
-Mirrors playground.mjs:331 and ./dev:279. The endpoint list, expected
-statuses, and SSE frame assertion are byte-equivalent.
+"""smoke — hit every active BFF endpoint and verify status codes + SSE frame.
+
+When the visualizer runs, it also checks that port 3002 (and, when the web
+app runs too, its /viz proxy) serves the scene files in the working tree,
+each with Cache-Control: no-cache, and that nginx on port 3002 streams the
+BFF's SSE frames through its /api/bff proxy. A stale image or a stale
+browser cache otherwise makes the two surfaces run different scene code.
 """
 
 from __future__ import annotations
@@ -8,11 +12,17 @@ from __future__ import annotations
 import http.cookiejar
 import secrets
 import urllib.parse
-from typing import Callable, List, Optional
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple
 
-from pg.ansi import dim, fail, green, header, pass_, red
-from pg.http import HttpError, read_sse_data_frame, request_json
-from pg.paths import API_BASE
+from pg.ansi import dim, fail, green, header, info, pass_, red
+from pg.http import HttpError, read_sse_data_frame, request_bytes, request_json
+from pg.paths import API_BASE, REPO_ROOT, VIZ_PORT, WEB_PORT
+from pg.ports import port_in_use
+
+SCENE_ROOT = REPO_ROOT / "apps" / "visualizer-3d" / "public"
+
+Fetch = Callable[[str], Tuple[int, Dict[str, str], bytes]]
 
 
 def _check(label: str, fn: Callable[[], None]) -> bool:
@@ -43,6 +53,38 @@ def _expect(
             expect_status=status,
             cookie_jar=cookie_jar,
         )
+
+    return go
+
+
+def _scene_file_mismatches(base_url: str, root: Path, fetch: Fetch) -> List[str]:
+    """Compare every scene file under `root` with what `base_url` serves.
+
+    Dotfiles (such as .DS_Store) are not part of the scene.
+    """
+    mismatches: List[str] = []
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        rel = path.relative_to(root).as_posix()
+        if any(part.startswith(".") for part in rel.split("/")):
+            continue
+        status, headers, body = fetch(base_url + rel)
+        if status != 200:
+            mismatches.append(f"{rel} HTTP {status}")
+            continue
+        if body != path.read_bytes():
+            mismatches.append(f"{rel} differs")
+        cache_control = {k.lower(): v for k, v in headers.items()}.get("cache-control", "")
+        if "no-cache" not in cache_control:
+            mismatches.append(f"{rel} no Cache-Control: no-cache")
+    return mismatches
+
+
+def _expect_scene_files(base_url: str) -> Callable[[], None]:
+    def go() -> None:
+        mismatches = _scene_file_mismatches(base_url, SCENE_ROOT, request_bytes)
+        if mismatches:
+            more = f" (+{len(mismatches) - 3} more)" if len(mismatches) > 3 else ""
+            raise HttpError(", ".join(mismatches[:3]) + more)
 
     return go
 
@@ -366,6 +408,44 @@ def run() -> int:
 
     results.append(_check("GET  /visualization/events (SSE)", sse))
 
+    # Visualizer checks: only for the surfaces that are running. The /viz
+    # check needs both ports, so `./dev up web` without the visualizer stays
+    # green.
+    scene_results: List[bool] = []
+    viz_results: List[bool] = []
+    viz_up = port_in_use(VIZ_PORT)
+    if viz_up:
+        scene_results.append(
+            _check(
+                f"GET  :{VIZ_PORT} scene files match the working tree",
+                _expect_scene_files(f"http://localhost:{VIZ_PORT}/"),
+            )
+        )
+
+        def sse_through_nginx() -> None:
+            url = f"http://localhost:{VIZ_PORT}/api/bff/visualization/events"
+            if not read_sse_data_frame(url, max_seconds=3.0):
+                raise HttpError("No SSE data frame received (is nginx buffering the stream?)")
+
+        viz_results.append(
+            _check(
+                f"GET  :{VIZ_PORT}/api/bff/visualization/events (SSE through nginx)",
+                sse_through_nginx,
+            )
+        )
+    else:
+        info(dim(f"Skipped :{VIZ_PORT} scene files and stream (visualizer not running)"))
+    if viz_up and port_in_use(WEB_PORT):
+        scene_results.append(
+            _check(
+                "GET  /viz scene files match the working tree",
+                _expect_scene_files(f"http://localhost:{WEB_PORT}/viz/"),
+            )
+        )
+    else:
+        info(dim("Skipped /viz scene files (web app or visualizer not running)"))
+    results.extend(scene_results + viz_results)
+
     print()
     passed = sum(1 for ok in results if ok)
     total = len(results)
@@ -376,5 +456,12 @@ def run() -> int:
     print(red(f"{passed}/{total} smoke checks passed."))
     print()
     print(dim("Ensure the BFF is running: ./dev up"))
+    if not all(scene_results):
+        print(
+            dim(
+                "Stale scene files: docker compose -f infra/docker/compose.yaml "
+                "--profile viz build visualizer-3d, then ./dev up viz"
+            )
+        )
     print()
     return 1

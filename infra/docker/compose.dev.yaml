@@ -9,21 +9,24 @@
 # defines the watch rules that tell Docker which file changes to sync into
 # containers.
 #
-# bff and web get their own image tags. Without them the dev stage and the
-# runtime stage (compose.yaml) share one default tag, so whichever was built
-# last silently wins: `./dev seed` would run in the runtime image (no
-# prisma.config.ts, so `prisma db seed` is a silent no-op) and `./dev up`
-# could serve the dev stage.
+# bff, web, and visualizer-3d get their own image tags. Without them the dev
+# stage and the runtime stage (compose.yaml) share one default tag, so
+# whichever was built last silently wins: `./dev seed` would run in the
+# runtime image (no prisma.config.ts, so `prisma db seed` is a silent no-op)
+# and `./dev up` could serve the dev stage. `./dev status` reads a `:dev` tag
+# as a container that watch keeps in sync, not one to compare with the tree.
 #
 # Sync rules:
 #   bff           — src/ changes synced; nest --watch picks them up.
 #                   package.json changes trigger a full image rebuild.
-#   web           — app/ and public/ changes synced; next dev HMR picks them up.
+#   web           — app/ and src/ changes synced; next dev HMR picks them up.
+#                   next.config.mjs is synced and the container restarted,
+#                   because next dev reads its rewrites only at start.
 #                   package.json changes trigger a full image rebuild.
 #   visualizer-3d — public/ changes synced into nginx's web root. nginx serves
 #                   from disk, so a browser hard-reload picks them up. No
 #                   build stage swap (the image already ships static files).
-#                   Dockerfile/entrypoint changes trigger a full rebuild.
+#                   Dockerfile and nginx/ changes trigger a full rebuild.
 
 services:
   bff:
@@ -33,10 +36,10 @@ services:
     develop:
       watch:
         - action: sync
-          path: ./apps/bff/src
+          path: ../../apps/bff/src
           target: /workspace/apps/bff/src
         - action: rebuild
-          path: apps/bff/package.json
+          path: ../../apps/bff/package.json
 
   web:
     image: mini-commerce/web:dev
@@ -45,18 +48,25 @@ services:
     develop:
       watch:
         - action: sync
-          path: ./apps/web/app
+          path: ../../apps/web/app
           target: /workspace/apps/web/app
+        - action: sync
+          path: ../../apps/web/src
+          target: /workspace/apps/web/src
+        - action: sync+restart
+          path: ../../apps/web/next.config.mjs
+          target: /workspace/apps/web/next.config.mjs
         - action: rebuild
-          path: apps/web/package.json
+          path: ../../apps/web/package.json
 
   visualizer-3d:
+    image: mini-commerce/visualizer-3d:dev
     develop:
       watch:
         - action: sync
-          path: ./apps/visualizer-3d/public
+          path: ../../apps/visualizer-3d/public
           target: /usr/share/nginx/html
         - action: rebuild
-          path: ./apps/visualizer-3d/Dockerfile
+          path: ../../apps/visualizer-3d/Dockerfile
         - action: rebuild
-          path: ./apps/visualizer-3d/docker-entrypoint.sh
+          path: ../../apps/visualizer-3d/nginx

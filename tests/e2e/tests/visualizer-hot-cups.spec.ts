@@ -122,8 +122,6 @@ async function installScene(page: Page, orders: SceneOrder[]) {
       /^\/viz\//,
       "",
     );
-    if (name === "config.js")
-      return route.fulfill({ contentType: "text/javascript", body: "" });
     let body = await readFile(path.join(publicDir, name), "utf8");
     if (name === "scene.js") body += inspectionScript;
     return route.fulfill({

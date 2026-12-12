@@ -7,6 +7,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 
+from pg import compose
 from pg.ansi import dim, fail, header
 from pg.paths import COMPOSE_DEV_FILE, COMPOSE_FILE
 
@@ -29,7 +30,8 @@ def watch() -> int:
         "viz",
         "watch",
     ]
-    result = subprocess.run(cmd, check=False)
+    # Watch builds the dev images first; the revisions label them.
+    result = subprocess.run(cmd, check=False, env=compose.env())
     return result.returncode
 
 

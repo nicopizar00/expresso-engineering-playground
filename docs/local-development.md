@@ -19,7 +19,9 @@ request topology: [`architecture/web-entry-point.md`](architecture/web-entry-poi
 | `bff`            | 3001 | NestJS API (`/health`, `/products*`, …) |
 
 `./dev up` runs `prisma migrate deploy` and `prisma db seed` inside the BFF
-container — no host Prisma needed. `./dev seed` re-runs the seed (catalog plus
+container — no host Prisma needed. It rebuilds the bff, web, or visualizer
+image when the files that image is built from changed since its last build,
+and starts the others as they are. `./dev seed` re-runs the seed (catalog plus
 the `ord_demo` order).
 
 ## 2. BFF tour with curl
@@ -81,6 +83,7 @@ Target: http://localhost:3001
   ✓ GET  /orders/ord_demo/status (typed temperature)
   ✓ GET  /orders?owner=session (session-owned)
   ✓ GET  /orders?owner=bogus (rejected)
+  ✓ GET  /orders?limit=1 (two pages)
   ✓ GET  /catalog/products (retired → 404)
   ✓ POST /auth/register
   ✓ GET  /me
@@ -90,9 +93,18 @@ Target: http://localhost:3001
   ✓ GET  /visualization
   ✓ GET  /visualization (scene shape)
   ✓ GET  /visualization/events (SSE)
+  → Skipped :3002 scene files and stream (visualizer not running)
+  → Skipped /viz scene files (web app or visualizer not running)
 
 All 24 smoke checks passed.
 ```
+
+With `./dev up viz`, smoke also checks that port 3002 serves every file in
+`apps/visualizer-3d/public` byte for byte with `Cache-Control: no-cache`, and
+that its nginx streams SSE frames from `/api/bff/visualization/events`; with
+`./dev up full` it checks the web app's `/viz` proxy too, for 27 checks. A
+file mismatch means the running visualizer image is older than the working
+tree.
 
 ## 4. Web app
 
@@ -146,7 +158,8 @@ dashboard. Topology: [`architecture/observability.md`](architecture/observabilit
 Switches the BFF and web containers to their `dev` stages and runs
 `docker compose watch`. Edits under `apps/bff/src/**` trigger
 `nest start --watch`; edits under `apps/web/app/**` or `apps/web/src/**`
-trigger `next dev` HMR. `Ctrl+C` exits watch mode; containers keep running.
+trigger `next dev` HMR, and an edit to `apps/web/next.config.mjs` restarts the
+web container. `Ctrl+C` exits watch mode; containers keep running.
 
 ### Host mode (Node + pnpm)
 
@@ -181,7 +194,7 @@ datasets, and thresholds: [`tests/performance/k6/README.md`](../tests/performanc
 
 ```bash
 ./dev logs        # follow compose logs (Ctrl+C to stop)
-./dev status      # service health
+./dev status      # service health; whether each app container is current
 ./dev down        # stop all containers; Postgres volume preserved
 ./dev reset       # same, and prints the destructive `down -v` command
 ```
@@ -195,5 +208,6 @@ datasets, and thresholds: [`tests/performance/k6/README.md`](../tests/performanc
 | `./dev smoke` shows `fetch failed`    | `./dev status` — `bff` should be `running` + `healthy`.                                                                                                      |
 | Web app cannot reach the BFF          | `curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/bff/health` should print `200`. Unset `NEXT_PUBLIC_API_BASE_URL` — it overrides the proxy. |
 | Cart empty after restart              | Expected: the cart lives in BFF memory. Orders persist.                                                                                                      |
+| An edit does not show up              | `./dev status`: a `!` under Image sources means that container predates the edit; `./dev up <target>` rebuilds it, or run `./dev dev`.                       |
 | Stale containers after a crash        | `./dev down && ./dev up`.                                                                                                                                    |
 | `pnpm install` fails                  | Check `node --version` (≥ 20) and `pnpm --version` (9.x); install with `npm install -g pnpm@9`.                                                              |

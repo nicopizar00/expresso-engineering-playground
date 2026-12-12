@@ -3,7 +3,7 @@
 > Status: Reviewed against HEAD 800ac16 by a fresh reader.
 > Drift anchors: `apps/web/app/page.tsx`, `apps/web/src/components/system/SectionProvider.tsx`, `apps/web/src/components/system/AppShell.tsx`, `apps/web/src/components/visualizer/VisualizerEmbed.tsx`, `apps/web/src/lib/api/expresso-api.ts`, `apps/web/next.config.mjs`, `apps/web/app/api/bff/visualization/events/route.ts`, `apps/web/src/lib/api/sse-proxy.ts`, `apps/web/Dockerfile`, `apps/visualizer-3d/public/index.html`, `apps/visualizer-3d/public/scene.js`, `apps/visualizer-3d/public/transport.js`, `apps/bff/src/core/session/session.service.ts`, `apps/bff/src/core/auth/auth-session.service.ts`, `infra/docker/compose.yaml`.
 
-The browser enters the product through `/`. That page keeps four workspace sections addressable with `?tab=`, while the Next.js server proxies application API and embedded visualizer requests to their services. The standalone visualizer instead uses a browser-reachable BFF address.
+The browser enters the product through `/`. That page keeps four workspace sections addressable with `?tab=`, while the Next.js server proxies application API and embedded visualizer requests to their services. The standalone visualizer, on its own origin, gets the same `/api/bff` path from its nginx proxy.
 
 ## Request topology
 
@@ -20,7 +20,8 @@ flowchart LR
   Web -->|route handler, /visualization/events stream| BFF
   Web -->|rewrite, strips /viz| Viz
   Browser -.->|Open Standalone link| Viz
-  Browser -.->|standalone visualization data| BFF
+  Browser -.->|standalone /api/bff/*| Viz
+  Viz -.->|nginx proxy, strips /api/bff| BFF
 ```
 
 The web server is the browser-facing boundary for `/api/bff` and `/viz` assets. Embedded visualizer data also travels through `/api/bff`, using its own transport independently of the web API client. The standalone link opens the visualizer at its separately configured browser-reachable address.
@@ -41,7 +42,7 @@ Rewrite destinations are resolved when Next.js loads its configuration. A produc
 
 The browser uses `/viz` for the embedded static app and its relative assets. The rewrite removes the prefix before forwarding to the visualizer service. `NEXT_PUBLIC_VISUALIZER_URL` controls the standalone link; it does not change the iframe proxy destination.
 
-The visualizer transport chooses `/api/bff` when its pathname starts with `/viz`. Otherwise it uses the config shim generated from `VIZ_API_BASE_URL`, falling back to `http://localhost:3001`. Both modes use SSE with polling as a fallback.
+The visualizer transport always calls same-origin `/api/bff`. Under `/viz` the web app answers it with the rewrite and the stream route below. On the standalone page, nginx proxies it to `BFF_INTERNAL_URL` (`apps/visualizer-3d/nginx/default.conf.template`): it re-resolves the BFF host every 10 seconds, passes stream frames through unbuffered, and keeps a quiet stream open for up to an hour. Both modes use SSE with polling as a fallback.
 
 The scene stream, `GET /api/bff/visualization/events`, is the one `/api/bff` path that skips the rewrite: a route handler in `apps/web/app/api/bff/visualization/events/route.ts` answers it, because Next.js serves app routes before `afterFiles` rewrites. The rewrite proxy drops its BFF connection after 30 seconds without data, or when the BFF closes the stream, and leaves the browser response open; an EventSource behind it stops receiving frames and never reports an error. The handler fetches the BFF stream and copies it to the browser, closes the browser stream when the BFF stream ends, errors it when the BFF stream fails, and aborts the BFF request when the browser disconnects. It reads `BFF_INTERNAL_URL` from the server environment, which the production image sets from the same build argument the rewrite uses, with the same `http://localhost:3001` default. An unreachable BFF gets a 503 and a BFF error status gets a 502, so the transport falls back to polling. Node's `fetch` fails a stream that sends nothing for 300 seconds; the transport then reconnects and receives a fresh snapshot. The handler forwards no cookies, since the stream carries no session data. Open follow-ups live in [SSE liveness](../next-steps/sse-liveness.md).
 

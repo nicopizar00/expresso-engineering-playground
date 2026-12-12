@@ -45,6 +45,7 @@ git grep -n "TODO(next-steps/"
 
 | Iteration                                    | Record                                                                           |
 | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| Visualizer surface parity (2026-12-12)       | [visualizer-surface-parity.md](visualizer-surface-parity.md)                     |
 | Visualizer simplification (2026-12-10)       | [visualizer-simplification.md](visualizer-simplification.md)                     |
 | Load profiles (2026-12-09)                   | [load-profiles.md](load-profiles.md)                                             |
 | UAT remediation R1 to R16 (2026-12-06)       | [uat-remediation.md](uat-remediation.md)                                         |

@@ -47,10 +47,10 @@ flowchart LR
   Browser --> Web
   Browser -. "standalone" .-> Viz
   Browser -. "Grafana UI" .-> Graf
-  Browser -. "standalone visualizer data" .-> BFF
 
   Web -->|"/api/bff/*"| BFF
   Web -->|"/viz/*"| Viz
+  Viz -->|"/api/bff/*"| BFF
   BFF --> PG
   Studio --> PG
 
@@ -61,10 +61,9 @@ flowchart LR
   Graf --> Prom
 ```
 
-The arrows for API and asset rewrites represent server requests. The
-standalone visualizer fetches BFF data in the browser; nginx serves its
-static files. Embedded scene-data requests use the web app's `/api/bff`
-proxy. Smoke checks and protocol k6 tests are separate direct BFF clients.
+The arrows for API and asset rewrites represent server requests. Both
+visualizer surfaces fetch scene data from same-origin `/api/bff`: the web app
+proxies it for the embed, and nginx proxies it for the standalone page. Smoke checks and protocol k6 tests are separate direct BFF clients.
 
 ## CLI targets and Compose profiles
 
@@ -100,11 +99,11 @@ Postgres and observability data, before running migrations and seeding.
 
 ## Compose files
 
-| File                                    | Purpose                                                                                                           |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `infra/docker/compose.yaml`             | Base stack with all profiles                                                                                      |
-| `infra/docker/compose.dev.yaml`         | Dev stages for BFF and web; sync BFF `src/`, web `app/`, and visualizer `public/`, with selected rebuild triggers |
-| `infra/docker/compose.performance.yaml` | Separate k6 stack that does not alter the main stack lifecycle                                                    |
+| File                                    | Purpose                                                                                                                                                               |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `infra/docker/compose.yaml`             | Base stack with all profiles                                                                                                                                          |
+| `infra/docker/compose.dev.yaml`         | Dev stages for BFF and web and `:dev` tags for all three app images; sync BFF `src/`, web `app/` and `src/`, and visualizer `public/`, with selected rebuild triggers |
+| `infra/docker/compose.performance.yaml` | Separate k6 stack that does not alter the main stack lifecycle                                                                                                        |
 
 ## Kubernetes (minikube)
 
@@ -118,7 +117,7 @@ service names. Driven by `./dev k8s:up` /
 
 The web app serves the workspace and proxies its API and embedded visualizer
 requests over the internal Docker network. Standalone visualizer access uses
-a separate origin and a browser-reachable BFF base. Diagram and routing rules live in
+a separate origin, port 3002, whose nginx proxies `/api/bff` to the BFF. Diagram and routing rules live in
 [`web-entry-point.md`](web-entry-point.md).
 
 ## Related

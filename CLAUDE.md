@@ -29,12 +29,12 @@ module pattern in
 ```bash
 cp .env.example .env
 
-./dev up            # postgres + otel-collector + bff (auto-migrate + seed)
+./dev up            # postgres + otel-collector + bff (auto-migrate + seed; rebuilds app images whose source changed)
 ./dev up web        # + Next.js
 ./dev up obs        # + Tempo + Prometheus + Grafana
 ./dev up full       # everything
 ./dev dev           # docker compose watch (BFF + web hot reload)
-./dev smoke         # 24 endpoint checks (typed scene shape + order temperature + orders paging + SSE frame + login + hot status)
+./dev smoke         # 24 endpoint checks (typed scene shape + order temperature + orders paging + SSE frame + login + hot status), +3 visualizer checks (scene files, SSE through nginx) when viz/web run
 ./dev down          # stop
 ./dev k8s:up        # same core + web + viz stack on minikube (k8s:forward / k8s:status / k8s:down)
 ./dev k8s:perf:up   # Punch perf platform on minikube (Argo Workflows + SeaweedFS + registry)

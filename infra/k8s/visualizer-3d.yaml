@@ -1,6 +1,7 @@
-# Static nginx visualizer. Embedded use goes through web's /viz proxy (and
-# /api/bff for data). VIZ_API_BASE_URL only serves the standalone page, which
-# the host browser loads via the localhost port-forward to the BFF.
+# Static nginx visualizer. Embedded use goes through web's /viz proxy; the
+# standalone page's same-origin /api/bff is proxied by nginx to
+# BFF_INTERNAL_URL. nginx's resolver ignores search domains, so the URL is the
+# Service FQDN, not `bff`.
 
 apiVersion: v1
 kind: Service
@@ -33,8 +34,8 @@ spec:
           image: mini-commerce/visualizer-3d:local
           imagePullPolicy: Never
           env:
-            - name: VIZ_API_BASE_URL
-              value: http://localhost:3001
+            - name: BFF_INTERNAL_URL
+              value: http://bff.mini-commerce.svc.cluster.local:3001
           ports:
             - containerPort: 80
           readinessProbe:
