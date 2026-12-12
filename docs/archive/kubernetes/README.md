@@ -1,6 +1,7 @@
 # Kubernetes archive
 
-Kubernetes was retired from this repository on 2026-12-12
+Kubernetes was retired from this repository on 2026-12-12 to keep one
+on-demand path; nothing else used the cluster
 ([ADR 0005](../../adr/0005-retire-kubernetes-runtime.md)). GitHub Actions is
 the only on-demand CI/CD path: the `perf-job` and `perf-workflow` forms run
 Punch against the Compose stack on the runner
@@ -70,6 +71,10 @@ Each lesson names the archived section it comes from.
   4.5 GB cluster and Docker Desktop with at least 6 GB; below that, API
   timeouts, controller restarts, and evictions followed.
   ([k8s-runtime.md, Troubleshooting](k8s-runtime.md#troubleshooting))
+- **Argo CD shows misleading sync states.** An Application that tracks a
+  deleted branch shows `Unknown` sync, and the `postgres` StatefulSet showed
+  OutOfSync while Healthy because the server fills in fields the manifest
+  leaves out. ([k8s-runtime.md, Troubleshooting](k8s-runtime.md#troubleshooting))
 - **nginx inside a pod ignores search domains.** The visualizer's proxy
   needed the BFF Service's full name (`bff.<namespace>.svc.cluster.local`),
   not the short name. (`infra/k8s/visualizer-3d.yaml` at the tag)

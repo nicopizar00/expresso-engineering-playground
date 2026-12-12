@@ -75,7 +75,7 @@ For `exec`, place `--` before the command and arguments to pass them to the cont
 
 ## `scripts/pg` user-facing flags
 
-The table covers 23 operational flag names; the value flags of `--executor` are listed in its row. The `--` token is a positional separator, documented separately below. The SQL aliases `-q` and `-f` are additional spellings for their long flags.
+The table covers 19 operational flag names; the value flags of `--executor` are listed in its row. The `--` token is a positional separator, documented separately below. The SQL aliases `-q` and `-f` are additional spellings for their long flags.
 
 Help options are separate: `-h` and `--help` print usage at the dispatcher, after `hack`, and in the job parsers. `./dev help` and `./dev hack help` also print usage.
 

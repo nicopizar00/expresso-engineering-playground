@@ -33,6 +33,9 @@ Kubernetes runtime in `vendor/punch` is out of scope and stays in Punch.
   starts from the archive's
   [lessons that survive](../archive/kubernetes/README.md#lessons-that-survive)
   and the tag, not from live manifests.
+- Harder: a restore from the tag must be reconciled with the
+  `punch-k6-run` contract Punch has by then, and the tagged manifests are no
+  longer validated by any CI job.
 
 ## Alternatives considered
 
