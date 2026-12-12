@@ -11,7 +11,6 @@ with the [root README](../README.md), then
 | Run the stack, walkthrough, troubleshoot                | [local-development.md](local-development.md)                                               |
 | Look up a command                                       | [cli-reference.md](cli-reference.md)                                                       |
 | Look up HTTP, config, data, integrations, or builds     | [reference/README.md](reference/README.md)                                                 |
-| Run on minikube, monitor, troubleshoot                  | [minikube-runbook.md](minikube-runbook.md)                                                 |
 | What the system does today                              | [project-state/current-system.md](project-state/current-system.md)                         |
 | Architecture (containers, BFF, web, OTel)               | [architecture/README.md](architecture/README.md)                                           |
 | Trace checkout, visualization, or performance execution | [architecture/processes.md](architecture/processes.md)                                     |
@@ -21,6 +20,7 @@ with the [root README](../README.md), then
 | Branching, PRs, definition of done                      | [lifecycle/README.md](lifecycle/README.md)                                                 |
 | Open threads and shipped iterations                     | [next-steps/README.md](next-steps/README.md)                                               |
 | Why a decision was made                                 | [adr/README.md](adr/README.md)                                                             |
+| Retired Kubernetes runtime: history, lessons, restore   | [archive/kubernetes/](archive/kubernetes/README.md)                                        |
 | Design specs                                            | [specs/](specs/), [superpowers/specs/](superpowers/specs/)                                 |
 | Manual acceptance                                       | [uat/walkthrough-uat.md](uat/walkthrough-uat.md), [uat/web-app-uat.md](uat/web-app-uat.md) |
 | 3D visualizer art rules                                 | [visualizer/art-direction.md](visualizer/art-direction.md)                                 |
