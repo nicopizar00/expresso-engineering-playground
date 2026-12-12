@@ -84,42 +84,6 @@ def _open(_a: Sequence[str]) -> int:
     return open_cmd.run()
 
 
-def _k8s_up(args: Sequence[str]) -> int:
-    from pg import k8s
-
-    return k8s.up(args)
-
-
-def _k8s_forward(_a: Sequence[str]) -> int:
-    from pg import k8s
-
-    return k8s.forward()
-
-
-def _k8s_status(_a: Sequence[str]) -> int:
-    from pg import k8s
-
-    return k8s.status()
-
-
-def _k8s_down(_a: Sequence[str]) -> int:
-    from pg import k8s
-
-    return k8s.down()
-
-
-def _k8s_perf_up(args: Sequence[str]) -> int:
-    from pg import k8s_perf
-
-    return k8s_perf.up(args)
-
-
-def _argocd_up(args: Sequence[str]) -> int:
-    from pg import argocd
-
-    return argocd.up(args)
-
-
 def _perf(name: str) -> Callable[[Sequence[str]], int]:
     def run(args: Sequence[str]) -> int:
         from pg import perf
@@ -182,12 +146,6 @@ COMMANDS: Dict[str, Callable[[Sequence[str]], int]] = {
     "status": _status,
     "logs": _logs,
     "open": _open,
-    "k8s:up": _k8s_up,
-    "k8s:forward": _k8s_forward,
-    "k8s:status": _k8s_status,
-    "k8s:down": _k8s_down,
-    "k8s:perf:up": _k8s_perf_up,
-    "argocd:up": _argocd_up,
     **{f"perf:{name}": _perf(name) for name in JOBS},
     "perf:workflow": _perf_workflow,
     "perf:forms": _perf_forms,
@@ -215,7 +173,6 @@ def _usage() -> None:
         "perf:* take their load from the shared load flags: --quick, --baseline, --config <load|preset|path>, "
         "or --executor <name> plus its values (e.g. perf:http-purchase --config 5-vu-5m)."
     )
-    print("perf:* --runtime k8s runs the job on Argo Workflows (after ./dev k8s:perf:up).")
     print(
         "perf:workflow <job>[:<load>] ... runs jobs in order; each step's data feeds the next (e.g. perf:workflow http-cart http-orders:baseline). "
         "A load is auto (sized for the step that reads its data), default, quick, baseline, or a preset stem such as 5-vu-5m."

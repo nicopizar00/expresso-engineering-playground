@@ -5,51 +5,21 @@ handled by Punch; these commands only pick the job and target port.
 `--produce <dataset>`, `--data <dataset>=<path>`, `--config <load|preset|path>`,
 and Punch's load flags (`--quick`, `--baseline`, `--executor`, `--vus`, ...)
 pass straight through.
-`--runtime k8s` runs the same job on Argo Workflows instead (pg.k8s_perf).
 """
 
 from __future__ import annotations
 
 import shutil
-from typing import List, Sequence, Tuple
+from typing import Sequence
 
-from pg.ansi import dim, fail, header, info, pass_, warn
+from pg.ansi import dim, header, info, pass_, warn
 from pg.jobs import JOBS
 from pg.k6runner import run_k6
 from pg.paths import PERF_REPORTS_DIR
 
-RUNTIMES = ("compose", "k8s")
-
-
-def split_runtime(args: Sequence[str]) -> Tuple[str, List[str]]:
-    """Pull `--runtime <compose|k8s>` out of a perf command's arguments."""
-    runtime = "compose"
-    rest: List[str] = []
-    items = list(args)
-    while items:
-        arg = items.pop(0)
-        if arg == "--runtime" and items:
-            runtime = items.pop(0)
-        elif arg.startswith("--runtime="):
-            runtime = arg.split("=", 1)[1]
-        else:
-            rest.append(arg)
-    if runtime not in RUNTIMES:
-        raise ValueError(f"unknown runtime '{runtime}' (use: {', '.join(RUNTIMES)})")
-    return runtime, rest
-
 
 def run(name: str, args: Sequence[str]) -> int:
-    try:
-        runtime, rest = split_runtime(args)
-    except ValueError as error:
-        fail(str(error))
-        return 1
-    if runtime == "k8s":
-        from pg import k8s_perf
-
-        return k8s_perf.run_job(name, rest)
-    return run_k6(name, rest, default_port=JOBS[name])
+    return run_k6(name, list(args), default_port=JOBS[name])
 
 
 def open_report() -> int:
