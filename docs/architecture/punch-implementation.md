@@ -6,6 +6,10 @@ it never restates Punch's contracts.
 
 ## Punch documentation index
 
+Punch also ships a Kubernetes runtime (the Orchestrator to Kubernetes,
+Kubernetes runtime, and ADR 0006 rows); Expresso does not use it
+([ADR 0005](../adr/0005-retire-kubernetes-runtime.md)).
+
 | Read                                                                                                                                       | For                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | [Reference Architecture and Implementation Guide](../../vendor/punch/docs/architecture/reference-architecture-and-implementation-guide.md) | Punch's intent, the solution, the path from a laptop to GitHub Actions, the job-terms migration, and how to reproduce its core |
