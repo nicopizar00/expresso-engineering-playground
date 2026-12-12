@@ -21,7 +21,7 @@ GitOps, evidence, troubleshooting, and how it works. The compose runtime
   mapping, runs, datasets, Argo CD, AWS, the CI design, troubleshooting):
   [`vendor/punch/k8s/README.md`](../../../vendor/punch/k8s/README.md). This
   guide covers only this repository's setup on minikube.
-- Open follow-ups: [`../next-steps/punch-k8s.md`](punch-k8s.md)
+- Open follow-ups: [`punch-k8s.md`](punch-k8s.md)
 
 ## Two ways to drive it
 
@@ -425,7 +425,7 @@ on-demand job design. In this repository those pieces are the k6 images
 repository in `infra/k8s/perf/punch/artifact-repositories.yaml`, and the
 Argo server's `--auth-mode=server` patch in
 `infra/k8s/perf/argo-workflows/kustomization.yaml`. The job is an open
-follow-up: [`../next-steps/punch-k8s.md`](punch-k8s.md).
+follow-up: [`punch-k8s.md`](punch-k8s.md).
 
 ## Troubleshooting
 

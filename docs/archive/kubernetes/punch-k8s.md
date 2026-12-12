@@ -9,7 +9,7 @@
 Status: POC on `main` (merge `b194a40`). Punch jobs run natively on Argo
 Workflows in minikube, with SeaweedFS (S3) and the minikube registry (ECR) as
 local stand-ins, synced by Argo CD with a PostSync smoke.
-Operation: [`../performance/k8s-runtime.md`](k8s-runtime.md).
+Operation: [`k8s-runtime.md`](k8s-runtime.md).
 POC design: [spec](../../superpowers/specs/2026-10-13-punch-k8s-native-design.md).
 Target CI design (GitHub workflows for single jobs and Punch workflows, per-run
 artifacts, what is not possible, weak points):

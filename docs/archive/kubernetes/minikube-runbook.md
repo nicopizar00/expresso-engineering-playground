@@ -9,7 +9,7 @@
 Plain `minikube`, `docker`, and `kubectl` steps to run the stack (`postgres`,
 `bff`, `otel-collector`, `web`, `visualizer-3d`) on a local minikube cluster
 and keep an eye on it. Run everything from the repo root. What each manifest
-deploys: [`infra/k8s/README.md`](infra-k8s.md).
+deploys: [`infra-k8s.md`](infra-k8s.md).
 
 ## 0. Prerequisites
 
@@ -175,4 +175,4 @@ debugging) are covered by the official docs:
   [Debug running pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
 
 The repo's `./dev k8s:*` commands automate steps 1–4 and 6; see
-[`infra/k8s/README.md`](infra-k8s.md).
+[`infra-k8s.md`](infra-k8s.md).

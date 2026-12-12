@@ -17,8 +17,8 @@ This directory keeps what the Kubernetes work taught; the code is at tag
   built straight into the cluster's Docker daemon.
 - **Punch on Argo Workflows.** `./dev k8s:perf:up` installed Argo
   Workflows, SeaweedFS as a local S3 stand-in (bucket `punch-artifacts`), and
-  the minikube registry addon as a local ECR stand-in. `./dev perf:<id>
---runtime k8s` ran a Punch job as an Argo Workflow.
+  the minikube registry addon as a local ECR stand-in.
+  `./dev perf:<id> --runtime k8s` ran a Punch job as an Argo Workflow.
 - **Argo CD.** `./dev argocd:up` installed Argo CD and synced the perf
   platform and the app from GitHub, with a PostSync smoke.
 - **`./k8s`.** A bash and kubectl front end for all of the above, with no
@@ -47,7 +47,8 @@ git ls-tree -r --name-only archive/kubernetes -- k8s infra/k8s infra/argocd scri
 Each lesson names the archived section it comes from.
 
 - **Argo inputs need the image's user.** Argo's init container writes
-  inputs as the pod user, so pods had to run as the k6 image user (uid 12345) or `/scripts/data` was unreadable.
+  inputs as the pod user, so pods had to run as the k6 image
+  user (uid 12345) or `/scripts/data` was unreadable.
   ([punch-k8s.md, Found during acceptance](punch-k8s.md#found-during-acceptance))
 - **Empty S3 prefixes break optional directory inputs.** SeaweedFS keeps an
   empty `datasets/` folder after its objects are deleted, and Argo then
