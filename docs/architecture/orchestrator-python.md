@@ -27,6 +27,7 @@ scripts/pg/
   ansi.py         # color helpers (NO_COLOR + non-TTY aware)
   ports.py        # port-in-use + PID lookup
   http.py         # urllib + http.client helpers (incl. SSE reader)
+  revision.py     # app image source revisions: ./dev up rebuilds, ./dev status reports
   doctor.py up.py down.py dev.py smoke.py seed.py
   status.py logs.py open_cmd.py perf.py k6runner.py hack.py
   perf_workflow.py   # perf:workflow: plan, size, and run jobs in order

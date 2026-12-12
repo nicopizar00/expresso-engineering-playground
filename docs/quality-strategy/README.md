@@ -85,7 +85,10 @@ endpoints (`/health`, `/products*`, cart CRUD, `POST /orders`, `/orders*`, `/me*
 `/visualization`) **plus a Server-Sent Events frame assertion** against
 `/visualization/events`. Asserts `200/201/202` and a non-empty `data:` frame
 within a deadline. It is the local equivalent of a smoke E2E test and is what
-the rest of the pipeline plugs into.
+the rest of the pipeline plugs into. When the visualizer runs, two more checks
+compare the scene files that port 3002 and the web app's `/viz` proxy serve
+with the working tree, and a third reads an SSE frame through nginx on port
+3002.
 
 ## 5. Testability principles
 

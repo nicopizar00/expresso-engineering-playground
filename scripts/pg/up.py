@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from typing import List, Sequence
 
-from pg import compose
+from pg import compose, revision
 from pg.ansi import bold, fail, header, info, pass_, warn
 from pg.paths import BFF_PORT, ENV_BOOTSTRAPPED, STUDIO_PORT, VIZ_PORT, WEB_PORT
 from pg.ports import pid_on_port, port_in_use
@@ -55,6 +55,23 @@ def _extra_services(target: str) -> List[str]:
     if target in ("obs", "full"):
         extra.extend(["tempo", "prometheus", "grafana"])
     return extra
+
+
+def _rebuild_stale_images(services: Sequence[str], profiles: Sequence[str]) -> None:
+    """`compose up` runs whichever image was built last. Rebuild the app
+    images whose source label differs from the working tree (pg.revision),
+    and only those: even a fully cached build gets a new image ID, so
+    `up --build` would recreate every container on every run."""
+    images = compose.images(profiles=profiles)
+    stale = revision.stale_services(
+        [service for service in services if service in images],
+        revision.tree_revisions(),
+        image_of=images.__getitem__,
+        label_of=revision.image_label,
+    )
+    if stale:
+        info(f"Rebuilding {', '.join(stale)}: image built from other source than the working tree")
+        compose.run(["build", *stale], profiles=profiles)
 
 
 def run(args: Sequence[str]) -> int:
@@ -115,6 +132,7 @@ def run(args: Sequence[str]) -> int:
     # 3. BFF + any profiled services for the requested target.
     profiles = _profiles_for(target)
     extra = _extra_services(target)
+    _rebuild_stale_images(["bff", *extra], profiles)
     compose.run(["up", "-d", "--wait", "bff", *extra], profiles=profiles)
 
     print()

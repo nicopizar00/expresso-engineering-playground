@@ -1,11 +1,7 @@
-// Resolves the BFF base URL so the same scene works in both access modes:
-//   • Direct  (http://localhost:3002) : window.__VIZ_CONFIG__ shim or port fallback
-//   • Proxied (/viz/*)               : same-origin /api/bff rewrite
-const API_BASE = (() => {
-  if (typeof window === "undefined") return "http://localhost:3001";
-  if (window.location.pathname.startsWith("/viz")) return "/api/bff";
-  return window.__VIZ_CONFIG__?.apiBaseUrl || "http://localhost:3001";
-})();
+// The BFF is always same-origin /api/bff: nginx proxies it on the standalone
+// page (http://localhost:3002), and the web app's rewrite and stream route
+// proxy it under /viz. Both surfaces take one data path.
+const API_BASE = "/api/bff";
 
 const POLL_INTERVAL_MS = 2000;
 const SSE_RETRY_MS     = 5000;

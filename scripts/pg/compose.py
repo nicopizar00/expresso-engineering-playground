@@ -6,12 +6,30 @@ playground.mjs:851 for the same workaround.
 
 from __future__ import annotations
 
+import functools
+import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence
 
+from pg import revision
 from pg.paths import COMPOSE_DEV_FILE, COMPOSE_FILE
+
+# Subcommands that can build an image. They carry the source revisions that
+# label it (pg.revision); read-only commands skip the hashing.
+_BUILDING = frozenset({"build", "create", "run", "up", "watch"})
+
+
+@functools.lru_cache(maxsize=1)
+def env() -> Dict[str, str]:
+    """The process environment plus each app image's source revision."""
+    return {**os.environ, **revision.revision_env(revision.tree_revisions())}
+
+
+def _env_for(args: Sequence[str]) -> Optional[Dict[str, str]]:
+    return env() if args and args[0] in _BUILDING else None
 
 
 def _flatten_profiles(profiles: Optional[Iterable[str]]) -> List[str]:
@@ -44,7 +62,7 @@ def run(
     check: bool = True,
 ) -> int:
     cmd = base_cmd(profiles=profiles, extra_files=extra_files) + list(args)
-    result = subprocess.run(cmd, check=False)
+    result = subprocess.run(cmd, check=False, env=_env_for(args))
     if check and result.returncode != 0:
         raise SystemExit(result.returncode)
     return result.returncode
@@ -57,7 +75,25 @@ def capture(
     extra_files: Optional[Sequence[Path]] = None,
 ) -> subprocess.CompletedProcess:
     cmd = base_cmd(profiles=profiles, extra_files=extra_files) + list(args)
-    return subprocess.run(cmd, capture_output=True, text=True, check=False)
+    return subprocess.run(cmd, capture_output=True, text=True, check=False, env=_env_for(args))
+
+
+def images(*, profiles: Optional[Iterable[str]] = None) -> Dict[str, str]:
+    """Service name to the image `compose up` runs: its `image:`, or
+    `<project>-<service>` for a service Compose builds. Empty when the
+    config cannot be read."""
+    result = capture(["config", "--format", "json"], profiles=profiles)
+    if result.returncode != 0:
+        return {}
+    try:
+        config = json.loads(result.stdout)
+    except ValueError:
+        return {}
+    project = config.get("name", "")
+    return {
+        name: service.get("image") or f"{project}-{name}"
+        for name, service in config.get("services", {}).items()
+    }
 
 
 def run_bff_dev(args: Sequence[str], *, check: bool = True) -> int:
@@ -69,7 +105,7 @@ def run_bff_dev(args: Sequence[str], *, check: bool = True) -> int:
         + ["run", "--rm", "--build", "--no-deps", "bff"]
         + list(args)
     )
-    result = subprocess.run(cmd, check=False)
+    result = subprocess.run(cmd, check=False, env=env())
     if check and result.returncode != 0:
         raise SystemExit(result.returncode)
     return result.returncode

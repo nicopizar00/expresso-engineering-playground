@@ -1,7 +1,9 @@
 """Tiny HTTP helpers built on urllib + socket so the CLI stays stdlib-only.
 
-Covers two needs:
+Covers three needs:
   - JSON request/response with a configurable expected status.
+  - A raw GET (status, headers, bytes), used by the smoke command to compare
+    served scene files with the working tree.
   - Streaming SSE read that asserts at least one `data:` frame within a
     deadline. Used by the smoke command to verify
     GET /visualization/events.
@@ -14,7 +16,7 @@ import json
 import socket
 import urllib.error
 import urllib.request
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 
 class HttpError(RuntimeError):
@@ -58,6 +60,18 @@ def request_json(
         return status, json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return status, None
+
+
+def request_bytes(url: str, timeout: float = 5.0) -> Tuple[int, Dict[str, str], bytes]:
+    """GET `url` and return its status, response headers, and raw body."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return resp.status, dict(resp.headers.items()), resp.read()
+    except urllib.error.HTTPError as err:
+        body = err.read() if err.fp is not None else b""
+        return err.code, dict(err.headers.items()), body
+    except (urllib.error.URLError, socket.timeout) as err:
+        raise HttpError(str(err)) from err
 
 
 def read_sse_data_frame(url: str, max_seconds: float = 3.0) -> bool:

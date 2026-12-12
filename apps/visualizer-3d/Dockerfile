@@ -3,19 +3,22 @@
 # Deliberate non-goals:
 #   - No Node build step. The browser loads Three.js via importmap (ESM).
 #   - No bundler. The public/ directory is the deployable artifact.
-#   - No application server. nginx:alpine serves static files only.
+#   - No application server. nginx:alpine serves static files and proxies
+#     same-origin /api/bff to the BFF.
 #
-# Runtime config (VIZ_API_BASE_URL) is materialised into /usr/share/nginx/
-# html/config.js at container start by docker-entrypoint.sh, so the same
-# image can target localhost in dev or a remote BFF in CI without a rebuild.
+# BFF_INTERNAL_URL (scheme://host:port, reachable from this container) is
+# rendered into the nginx config at container start, so the same image can
+# target the compose service, a Kubernetes Service, or a BFF on the host
+# without a rebuild.
 
 FROM nginx:1.27-alpine
+
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    BFF_INTERNAL_URL=http://bff:3001
 
 WORKDIR /usr/share/nginx/html
 
 COPY public/ ./
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY docker-entrypoint.sh /docker-entrypoint.d/40-write-config.sh
-RUN chmod +x /docker-entrypoint.d/40-write-config.sh
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 
 EXPOSE 80

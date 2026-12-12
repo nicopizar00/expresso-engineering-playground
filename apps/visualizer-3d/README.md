@@ -41,16 +41,19 @@ Then open <http://localhost:3002>.
 
 ### Pointing at a different BFF
 
-The BFF address is injected at container start by
-`docker-entrypoint.sh` into `/usr/share/nginx/html/config.js`, so the same
-image can target any environment without a rebuild:
+The scene calls same-origin `/api/bff`, and nginx proxies it to
+`BFF_INTERNAL_URL`, which the stock nginx entrypoint renders into
+`nginx/default.conf.template` at container start. The same image can target
+another BFF without a rebuild:
 
 ```bash
-VIZ_API_BASE_URL=https://staging.example ./scripts/visualizer-up.sh
+BFF_INTERNAL_URL=http://host.docker.internal:3001 ./scripts/visualizer-up.sh
 ```
 
-The browser is on the host, not in the container, so the URL must be
-reachable from the host (e.g. `http://localhost:3001`, not `http://bff:3001`).
+nginx calls the URL from inside the container, so it must be reachable from
+there (`http://bff:3001` in Compose, not `http://localhost:3001`). Give it as
+`scheme://host:port` with no path. nginx's resolver ignores search domains, so
+Kubernetes uses the Service FQDN.
 
 ## How it connects to application data
 
@@ -62,7 +65,7 @@ The BFF projects its current domain state through a `VisualizationScene`:
 interface VisualizationScene {
   products: SceneProduct[];
   recentOrders: SceneOrder[];
-  orderAggregates: OrderAggregates;   // counts, temperatureCounts {hot, cold}, olderCount
+  orderAggregates: OrderAggregates; // counts, temperatureCounts {hot, cold}, olderCount
   cart: SceneCart | null;
   latestActivityAt: number;
 }
@@ -99,28 +102,24 @@ snapshot never replaces a newer one.
 `public/` is served verbatim by `nginx:alpine` (no bundler, no Node build
 step). ESM modules under `public/` are resolved natively by the browser via
 the importmap in `index.html`.
-File names carry no content hash, so `nginx/default.conf` sends
+File names carry no content hash, so `nginx/default.conf.template` sends
 `Cache-Control: no-cache` for every file: the browser revalidates each module
 on load (a 304 when unchanged) and never runs old and new modules together
 after a rebuild.
 
-| File | Owns |
-|---|---|
-| `scene.js` | Entry shim: DOM + Three.js bootstrap, the message bridge (selection in; ping answered with ready), and the frame loop. |
-| `utils.js` | `clamp`. |
-| `materials.js` | `ESPRESSO_PALETTE`, `makePsxTexture`. |
-| `geometry/frustum.js` | `buildSquareFrustum`, `buildOpenFrustum` (the Standard-tier building blocks). |
-| `objects/room.js` | `ROOM`, `buildRoom`. |
-| `objects/espresso-cup.js` | `ESPRESSO_CFG` (DEV ENTRY POINT) + `buildEspressoGroup`. |
-| `objects/steam.js` | `STEAM_CFG`, `buildSteamGroup`, `animateSteam` (stepped puffs over a cup rim). |
-| `objects/disposal.js` | `disposeObject`, `clearGroup` (canvas-texture-aware). |
-| `layout/render.js` | `createRenderer({ dataGroup })` → `{ renderScene(scene), setSelection(selection) }`: one still hero cup for the Web App's selected drink, none otherwise; `HERO_SCALE`, `HERO_FLOOR_Y`. |
-| `layout/rain-render.js` | `createRainRenderer({ rainGroup })` → `{ handleScene(scene), tick(now, wallNow) }`: every placed order's cup falls to a floor spot, steams while the order is hot, and leaves 0.9 s after it cooled ([order temperature](../../docs/next-steps/order-temperature.md#hot-and-cold-cups-in-the-scene)). |
-| `transport.js` | `API_BASE`, `initTransport({...})` → `{ connect, pauseForHidden }`. |
-
-`config.js` is a runtime-only file generated at container start by
-`docker-entrypoint.sh`; it sets `window.__VIZ_CONFIG__.apiBaseUrl` and is
-never committed.
+| File                      | Owns                                                                                                                                                                                                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scene.js`                | Entry shim: DOM + Three.js bootstrap, the message bridge (selection in; ping answered with ready), and the frame loop.                                                                                                                                                                                |
+| `utils.js`                | `clamp`.                                                                                                                                                                                                                                                                                              |
+| `materials.js`            | `ESPRESSO_PALETTE`, `makePsxTexture`.                                                                                                                                                                                                                                                                 |
+| `geometry/frustum.js`     | `buildSquareFrustum`, `buildOpenFrustum` (the Standard-tier building blocks).                                                                                                                                                                                                                         |
+| `objects/room.js`         | `ROOM`, `buildRoom`.                                                                                                                                                                                                                                                                                  |
+| `objects/espresso-cup.js` | `ESPRESSO_CFG` (DEV ENTRY POINT) + `buildEspressoGroup`.                                                                                                                                                                                                                                              |
+| `objects/steam.js`        | `STEAM_CFG`, `buildSteamGroup`, `animateSteam` (stepped puffs over a cup rim).                                                                                                                                                                                                                        |
+| `objects/disposal.js`     | `disposeObject`, `clearGroup` (canvas-texture-aware).                                                                                                                                                                                                                                                 |
+| `layout/render.js`        | `createRenderer({ dataGroup })` → `{ renderScene(scene), setSelection(selection) }`: one still hero cup for the Web App's selected drink, none otherwise; `HERO_SCALE`, `HERO_FLOOR_Y`.                                                                                                               |
+| `layout/rain-render.js`   | `createRainRenderer({ rainGroup })` → `{ handleScene(scene), tick(now, wallNow) }`: every placed order's cup falls to a floor spot, steams while the order is hot, and leaves 0.9 s after it cooled ([order temperature](../../docs/next-steps/order-temperature.md#hot-and-cold-cups-in-the-scene)). |
+| `transport.js`            | `API_BASE`, `initTransport({...})` → `{ connect, pauseForHidden }`.                                                                                                                                                                                                                                   |
 
 Adding a new domain asset: see
 [`../../docs/visualizer/art-direction.md`](../../docs/visualizer/art-direction.md)

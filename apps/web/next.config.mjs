@@ -28,7 +28,9 @@ const nextConfig = {
       },
       // Browser -> /viz (and assets) -> internal visualizer container. The
       // visualizer uses relative asset paths, so serving it under /viz/ keeps
-      // scene.js/style.css/config.js resolving through this proxy.
+      // scene.js and style.css resolving through this proxy. Its data calls
+      // go to same-origin /api/bff: the rewrite above, and the stream route
+      // (app/api/bff/visualization/events) for SSE.
       {
         source: "/viz",
         destination: `${VISUALIZER_INTERNAL_URL}/`,
