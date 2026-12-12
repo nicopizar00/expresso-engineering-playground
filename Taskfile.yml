@@ -1,6 +1,6 @@
 version: '3'
 
-# Thin wrapper over `pnpm pg:*` (scripts/playground.mjs) and the canonical
+# Thin wrapper over `pnpm pg:*` (which call `./dev`, scripts/pg) and the canonical
 # turbo commands. Both interfaces are valid; this file exists so users with
 # `go-task` installed can type `task up` instead of `pnpm pg:up core`.
 # The pnpm scripts in package.json remain the source of truth.
@@ -50,7 +50,7 @@ tasks:
       - pnpm pg:down
 
   restart:
-    desc: Stop all services then bring them back up (default target: full)
+    desc: "Stop all services then bring them back up (default target: full)"
     cmds:
       - pnpm pg:restart {{.CLI_ARGS}}
 
