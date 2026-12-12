@@ -36,8 +36,8 @@ Every run applies one load: an executor and its parameters. A job without a
 load flag runs `default`: one iteration on one VU. The scenarios export only
 `thresholds`, `tags`, and `options = loadOptions()`; Punch defines the loads,
 the flags, and the `PUNCH_LOAD*` variables (see the
-[Punch load section](../../vendor/punch/README.md#load) and
-[ADR 0008](../../vendor/punch/docs/decisions/0008-load-parameters.md)). Pick a
+[Punch load section](../../../vendor/punch/README.md#load) and
+[ADR 0008](../../../vendor/punch/docs/decisions/0008-load-parameters.md)). Pick a
 load for one run:
 
 ```bash
