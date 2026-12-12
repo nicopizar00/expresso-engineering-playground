@@ -36,10 +36,6 @@ cp .env.example .env
 ./dev dev           # docker compose watch (BFF + web hot reload)
 ./dev smoke         # 24 endpoint checks (typed scene shape + order temperature + orders paging + SSE frame + login + hot status), +3 visualizer checks (scene files, SSE through nginx) when viz/web run
 ./dev down          # stop
-./dev k8s:up        # same core + web + viz stack on minikube (k8s:forward / k8s:status / k8s:down)
-./dev k8s:perf:up   # Punch perf platform on minikube (Argo Workflows + SeaweedFS + registry)
-./dev argocd:up     # Argo CD syncing perf platform + app from GitHub (PostSync smoke)
-./k8s verify        # bash + kubectl only: same k8s/Argo work, POC check (./k8s help)
 ```
 
 Full CLI matrix (with `pnpm pg:*` and `task` equivalents and the `hack`
@@ -120,7 +116,6 @@ orchestration capability; the engine is Punch (`vendor/punch/`).
 - Scenario library: [`tests/performance/k6/README.md`](tests/performance/k6/README.md)
 - Punch boundary + docs index: [`docs/architecture/punch-implementation.md`](docs/architecture/punch-implementation.md)
 - Run from a fresh checkout: `./dev perf:http-purchase --config 1-iteration`
-- Kubernetes runtime (Argo Workflows/Argo CD, no Python in cluster): [`docs/performance/k8s-runtime.md`](docs/performance/k8s-runtime.md); `./dev perf:<id> --runtime k8s`
 - Workflows: `./dev perf:workflow http-cart http-orders:5-vu-5m` runs jobs in order, each step reading the previous steps' datasets; the `perf-job` and `perf-workflow` GitHub workflows run single jobs and Punch workflows on demand ([`docs/performance/orchestrator.md`](docs/performance/orchestrator.md#github-actions-perf-job-and-perf-workflow))
 
 Core `scripts/pg/` stays standard-library-only. Performance commands load the

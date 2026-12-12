@@ -4,7 +4,7 @@
 
 # The nginx resolver re-resolves the BFF host every 10 s, so a recreated BFF
 # container keeps working and nginx starts before the BFF exists. It ignores
-# search domains: Kubernetes sets BFF_INTERNAL_URL to the Service FQDN.
+# search domains, so BFF_INTERNAL_URL needs a name it resolves without them.
 resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
 
 server {

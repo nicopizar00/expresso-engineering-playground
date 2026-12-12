@@ -1,5 +1,11 @@
 # Kubernetes (minikube)
 
+> **Archived.** Kubernetes was retired from this repository on 2026-12-12 by
+> deliberate decision ([ADR 0005](../../adr/0005-retire-kubernetes-runtime.md)).
+> The commands below no longer exist; the code is at tag `archive/kubernetes`.
+> Perf runs today go through GitHub Actions and Compose:
+> [orchestrator](../../performance/orchestrator.md#github-actions-perf-job-and-perf-workflow).
+
 Deploys the compose `core` + `web` + `viz` profiles to a local minikube
 cluster: `postgres`, `bff`, `otel-collector`, `web`, `visualizer-3d`.
 Service names match compose, so `infra/observability/otel-collector-config.yaml`
@@ -11,7 +17,7 @@ for `prisma migrate deploy` + `prisma db seed` (both idempotent), mirroring
 what `./dev up` does in a one-off container.
 
 **Manual steps** (plain `minikube` / `docker` / `kubectl`), monitoring, and
-troubleshooting: [`docs/minikube-runbook.md`](../../docs/minikube-runbook.md).
+troubleshooting: [`docs/minikube-runbook.md`](minikube-runbook.md).
 
 ## Automated: `./dev k8s:*`
 
@@ -49,7 +55,7 @@ Punch's templates). `./dev argocd:up` installs Argo CD
 (`../argocd/install/`) and syncs `perf/` plus the app
 (`../argocd/mini-commerce/`: this directory plus a PostSync smoke) from
 GitHub.
-Guide: [`docs/performance/k8s-runtime.md`](../../docs/performance/k8s-runtime.md).
+Guide: [`docs/performance/k8s-runtime.md`](k8s-runtime.md).
 
 `./k8s` (repository root) does the same in bash + kubectl only, plus
 `./k8s verify` (the POC check) and `./k8s evidence <run>`.

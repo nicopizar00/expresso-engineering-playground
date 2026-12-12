@@ -4,9 +4,9 @@
 
 These three processes show where state crosses browser, service, database, and execution boundaries. They describe current behavior and call out where an error leaves work incomplete or asks the caller to recover.
 
-Implementation anchors: `apps/web/app/page.tsx`, `apps/web/src/components/cart/CartCheckoutPanel.tsx`, `apps/web/src/components/auth/AuthProvider.tsx`, `apps/web/src/components/sections/OrdersSection.tsx`, `apps/bff/src/core/session/session.service.ts`, `apps/bff/src/core/auth/auth-session.service.ts`, `apps/bff/src/modules/cart/cart.service.ts`, `apps/bff/src/modules/checkout/checkout.service.ts`, `apps/bff/src/modules/checkout/order-for.ts`, `apps/bff/src/modules/orders/orders.service.ts`, `apps/bff/src/modules/visualization/visualization.controller.ts`, `apps/bff/src/modules/visualization/visualization.service.ts`, `apps/web/src/components/visualizer/VisualizerEmbed.tsx`, `apps/visualizer-3d/public/transport.js`, `apps/visualizer-3d/public/scene.js`, `scripts/pg/cli.py`, `scripts/pg/k6runner.py`, `tests/performance/k6/jobs/`, `infra/docker/compose.performance.yaml`, and `infra/k8s/perf/punch/jobs/`.
+Implementation anchors: `apps/web/app/page.tsx`, `apps/web/src/components/cart/CartCheckoutPanel.tsx`, `apps/web/src/components/auth/AuthProvider.tsx`, `apps/web/src/components/sections/OrdersSection.tsx`, `apps/bff/src/core/session/session.service.ts`, `apps/bff/src/core/auth/auth-session.service.ts`, `apps/bff/src/modules/cart/cart.service.ts`, `apps/bff/src/modules/checkout/checkout.service.ts`, `apps/bff/src/modules/checkout/order-for.ts`, `apps/bff/src/modules/orders/orders.service.ts`, `apps/bff/src/modules/visualization/visualization.controller.ts`, `apps/bff/src/modules/visualization/visualization.service.ts`, `apps/web/src/components/visualizer/VisualizerEmbed.tsx`, `apps/visualizer-3d/public/transport.js`, `apps/visualizer-3d/public/scene.js`, `scripts/pg/cli.py`, `scripts/pg/k6runner.py`, `tests/performance/k6/jobs/`, and `infra/docker/compose.performance.yaml`.
 
-Additional opening anchors: `scripts/pg/perf.py`, `scripts/pg/k8s_perf.py`, `scripts/pg/tests/test_k6runner.py`, `bin/punch`, and `infra/k8s/perf/punch/artifact-repositories.yaml`.
+Additional opening anchors: `scripts/pg/perf.py`, `scripts/pg/tests/test_k6runner.py`, and `bin/punch`.
 
 ## Browser purchase and order history
 
@@ -82,7 +82,7 @@ Selection messages do not travel through the BFF and do not mutate the domain sn
 
 ## Performance job execution
 
-Each run selects one repository-owned job. Punch validates its job and data contract, then executes it once through Docker Compose or submits it to Argo Workflows. Dataset production is opt-in; reports and run evidence have distinct outputs.
+Each run selects one repository-owned job. Punch validates its job and data contract, then executes it once through Docker Compose. Dataset production is opt-in; reports and run evidence have distinct outputs.
 
 ```mermaid
 flowchart TD
@@ -92,17 +92,12 @@ flowchart TD
   Menu --> Punch[Punch job picker and runner]
   Runner --> Select[Load and validate one job, config, and data]
   Punch --> Select
-  Select --> Runtime{Runtime}
-  Runtime -->|default compose| Compose[One Docker Compose run: k6 or k6-browser]
-  Runtime -->|k8s| Argo[One Argo Workflow and k6 pod]
+  Select --> Compose[One Docker Compose run: k6 or k6-browser]
   Compose --> Outputs[Logs, HTML and JSON reports, optional datasets]
-  Argo --> OutputsK[Workflow status, pod logs, S3 run artifacts and optional datasets]
 ```
 
-Named commands route `./dev perf:<id>` to the matching YAML job. The interactive launcher delegates its job directory to the pinned Punch picker. Browser jobs target the web app and use the browser-enabled load image; HTTP jobs target the BFF. A run with no load input applies k6's default single iteration; `--baseline`, `--quick`, `--config`, or the load flags choose another load. The adapter constructs one Compose invocation by default; the Kubernetes option submits the matching Argo workflow after the performance platform is deployed. Cluster manifests reference the generic Punch runner template, whose implementation is outside the parent snapshot.
+Named commands route `./dev perf:<id>` to the matching YAML job. The interactive launcher delegates its job directory to the pinned Punch picker. Browser jobs target the web app and use the browser-enabled load image; HTTP jobs target the BFF. A run with no load input applies k6's default single iteration; `--baseline`, `--quick`, `--config`, or the load flags choose another load. The adapter constructs one Compose invocation.
 
 The Compose adapter loads the job catalog and delegates required-data checks and execution to Punch. A repository test asserts that missing required cart data prevents Docker execution. Dataset publication is requested with `--produce`; job declarations define the columns and consumer links. After a child process finishes, the adapter calls Punch's consumed-data confirmation helper. The pinned submodule owns row validation, replacement safety, and interactive deletion behavior; its implementation is outside this parent snapshot.
 
-The Kubernetes adapter validates production choices and option preset names before submitting a Workflow. It does not check S3 dataset existence before submission, so required-data handling belongs to the cluster runner. Kubernetes accepts preset names for `--config`, while Compose also accepts configuration file paths. Dataset storage uses S3-compatible object storage.
-
-Compose scenarios declare HTML and JSON report outputs, and the adapter passes a log destination to Punch. The adapter prints a JSON summary after a successful execution result when that summary exists. Existing reports can predate the current run, so the execution result and matching log determine current-run status. Kubernetes stores run artifacts under per-workflow and pod keys; reusable datasets use a separate dataset prefix. The local adapter follows pod logs and reads Workflow status. The generic cluster template's artifact contents require inspection of the pinned Punch checkout.
+Compose scenarios declare HTML and JSON report outputs, and the adapter passes a log destination to Punch. The adapter prints a JSON summary after a successful execution result when that summary exists. Existing reports can predate the current run, so the execution result and matching log determine current-run status.

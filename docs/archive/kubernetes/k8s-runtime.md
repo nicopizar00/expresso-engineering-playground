@@ -1,5 +1,11 @@
 # Punch on Kubernetes — Step-by-Step Guide
 
+> **Archived.** Kubernetes was retired from this repository on 2026-12-12 by
+> deliberate decision ([ADR 0005](../../adr/0005-retire-kubernetes-runtime.md)).
+> The commands below no longer exist; the code is at tag `archive/kubernetes`.
+> Perf runs today go through GitHub Actions and Compose:
+> [orchestrator](../../performance/orchestrator.md#github-actions-perf-job-and-perf-workflow).
+
 Punch's k6 jobs run natively on Kubernetes as well as on Docker Compose.
 Argo Workflows executes them, S3 holds datasets and evidence, an OCI registry
 holds the k6 images, and Argo CD syncs everything from git. No Python and no
@@ -10,12 +16,12 @@ This guide walks from an empty machine to a verified run, then covers
 GitOps, evidence, troubleshooting, and how it works. The compose runtime
 (`./dev perf:<id>`) is unchanged and stays the default.
 
-- Design: [spec](../superpowers/specs/2026-10-13-punch-k8s-native-design.md)
+- Design: [spec](../../superpowers/specs/2026-10-13-punch-k8s-native-design.md)
 - Punch's runtime contract and generic operation (consumer image, job
   mapping, runs, datasets, Argo CD, AWS, the CI design, troubleshooting):
-  [`vendor/punch/k8s/README.md`](../../vendor/punch/k8s/README.md). This
+  [`vendor/punch/k8s/README.md`](../../../vendor/punch/k8s/README.md). This
   guide covers only this repository's setup on minikube.
-- Open follow-ups: [`../next-steps/punch-k8s.md`](../next-steps/punch-k8s.md)
+- Open follow-ups: [`../next-steps/punch-k8s.md`](punch-k8s.md)
 
 ## Two ways to drive it
 
@@ -208,7 +214,7 @@ and follow `runs/<run>/reports/`. For ad-hoc queries, `./k8s s3` runs
 aws-cli against the bucket, e.g. `./k8s s3 s3 ls s3://punch-artifacts --recursive`.
 
 Without `./k8s`, run the queries in Punch's
-[Follow a run and read its evidence](../../vendor/punch/k8s/README.md#follow-a-run-and-read-its-evidence)
+[Follow a run and read its evidence](../../../vendor/punch/k8s/README.md#follow-a-run-and-read-its-evidence)
 with `--context mini-commerce -n punch`.
 
 ## Step 5 — Watch runs in the Argo UI
@@ -249,8 +255,8 @@ What each run prints:
 Publishing is opt-in and all-or-nothing, a consumer with no rows stops in
 preflight, and a job on k8s reads at most one required dataset. Punch
 owns these rules:
-[Behavior](../../vendor/punch/k8s/README.md#behavior) and
-[Run a Punch workflow through datasets](../../vendor/punch/k8s/README.md#run-a-punch-workflow-through-datasets).
+[Behavior](../../../vendor/punch/k8s/README.md#behavior) and
+[Run a Punch workflow through datasets](../../../vendor/punch/k8s/README.md#run-a-punch-workflow-through-datasets).
 Here the k8s datasets live in `s3://punch-artifacts/datasets/`, and the
 compose runtime's stay in `tests/performance/k6/data/`.
 
@@ -359,10 +365,10 @@ flowchart LR
 
 Punch owns the generic step `punch-k6-run`, its shell step `k6-run.sh`, the
 artifact layout, and the evidence: see the
-[Punch runtime contract](../../vendor/punch/k8s/README.md). This repository
+[Punch runtime contract](../../../vendor/punch/k8s/README.md). This repository
 supplies the nine thin templates in `infra/k8s/perf/punch/jobs/`, one
 per job YAML in `tests/performance/k6/jobs/`, built by Punch's
-[mapping](../../vendor/punch/k8s/README.md#from-a-job-yaml-to-a-thin-template).
+[mapping](../../../vendor/punch/k8s/README.md#from-a-job-yaml-to-a-thin-template).
 `scripts/pg/tests/test_k8s_jobs.py` fails CI when a thin template drifts
 from its job YAML. The artifact repository is the
 `artifact-repositories` ConfigMap in namespace `punch`
@@ -398,7 +404,7 @@ kubectl kustomize --load-restrictor LoadRestrictionsNone infra/k8s/perf \
 ```
 
 For one run, create a Workflow as in Punch's
-[Run a job](../../vendor/punch/k8s/README.md#run-a-job), with
+[Run a job](../../../vendor/punch/k8s/README.md#run-a-job), with
 `--context mini-commerce -n punch` in place of `-n perf`.
 
 The images must exist first: `minikube -p mini-commerce addons enable registry`,
@@ -411,21 +417,21 @@ after editing its `targetRevision`.
 
 ## Porting to AWS
 
-Punch's [Run on AWS](../../vendor/punch/k8s/README.md#run-on-aws) lists the
+Punch's [Run on AWS](../../../vendor/punch/k8s/README.md#run-on-aws) lists the
 three pieces that change, and
-[Trigger from CI](../../vendor/punch/k8s/README.md#trigger-from-ci) holds the
+[Trigger from CI](../../../vendor/punch/k8s/README.md#trigger-from-ci) holds the
 on-demand job design. In this repository those pieces are the k6 images
 (`localhost:5000/mini-commerce/k6[-browser]:local` today), the SeaweedFS
 repository in `infra/k8s/perf/punch/artifact-repositories.yaml`, and the
 Argo server's `--auth-mode=server` patch in
 `infra/k8s/perf/argo-workflows/kustomization.yaml`. The job is an open
-follow-up: [`../next-steps/punch-k8s.md`](../next-steps/punch-k8s.md).
+follow-up: [`../next-steps/punch-k8s.md`](punch-k8s.md).
 
 ## Troubleshooting
 
 Errors from the step itself (preflight, `[DATA]` harvest, invalid
 parameters, k6 exit 99) and the CRD race on apply are in Punch's
-[Troubleshooting](../../vendor/punch/k8s/README.md#troubleshooting). This
+[Troubleshooting](../../../vendor/punch/k8s/README.md#troubleshooting). This
 table covers this repository's CLIs and cluster.
 
 | Symptom                                                     | Cause and fix                                                                                                    |

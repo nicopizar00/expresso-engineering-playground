@@ -1,13 +1,19 @@
 # Punch on Kubernetes
 
+> **Archived.** Kubernetes was retired from this repository on 2026-12-12 by
+> deliberate decision ([ADR 0005](../../adr/0005-retire-kubernetes-runtime.md)).
+> The commands below no longer exist; the code is at tag `archive/kubernetes`.
+> Perf runs today go through GitHub Actions and Compose:
+> [orchestrator](../../performance/orchestrator.md#github-actions-perf-job-and-perf-workflow).
+
 Status: POC on `main` (merge `b194a40`). Punch jobs run natively on Argo
 Workflows in minikube, with SeaweedFS (S3) and the minikube registry (ECR) as
 local stand-ins, synced by Argo CD with a PostSync smoke.
-Operation: [`../performance/k8s-runtime.md`](../performance/k8s-runtime.md).
-POC design: [spec](../superpowers/specs/2026-10-13-punch-k8s-native-design.md).
+Operation: [`../performance/k8s-runtime.md`](k8s-runtime.md).
+POC design: [spec](../../superpowers/specs/2026-10-13-punch-k8s-native-design.md).
 Target CI design (GitHub workflows for single jobs and Punch workflows, per-run
 artifacts, what is not possible, weak points):
-[Punch guide](../../vendor/punch/docs/architecture/orchestrator-to-kubernetes.md).
+[Punch guide](../../../vendor/punch/docs/architecture/orchestrator-to-kubernetes.md).
 Anchor: `git grep -n "TODO(next-steps/punch-k8s)"`.
 
 ## Verified

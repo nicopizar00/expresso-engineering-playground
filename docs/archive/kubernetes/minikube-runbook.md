@@ -1,9 +1,15 @@
 # Minikube runbook
 
+> **Archived.** Kubernetes was retired from this repository on 2026-12-12 by
+> deliberate decision ([ADR 0005](../../adr/0005-retire-kubernetes-runtime.md)).
+> The commands below no longer exist; the code is at tag `archive/kubernetes`.
+> Perf runs today go through GitHub Actions and Compose:
+> [orchestrator](../../performance/orchestrator.md#github-actions-perf-job-and-perf-workflow).
+
 Plain `minikube`, `docker`, and `kubectl` steps to run the stack (`postgres`,
 `bff`, `otel-collector`, `web`, `visualizer-3d`) on a local minikube cluster
 and keep an eye on it. Run everything from the repo root. What each manifest
-deploys: [`infra/k8s/README.md`](../infra/k8s/README.md).
+deploys: [`infra/k8s/README.md`](infra-k8s.md).
 
 ## 0. Prerequisites
 
@@ -169,4 +175,4 @@ debugging) are covered by the official docs:
   [Debug running pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
 
 The repo's `./dev k8s:*` commands automate steps 1–4 and 6; see
-[`infra/k8s/README.md`](../infra/k8s/README.md).
+[`infra/k8s/README.md`](infra-k8s.md).

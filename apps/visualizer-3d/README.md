@@ -53,7 +53,7 @@ BFF_INTERNAL_URL=http://host.docker.internal:3001 ./scripts/visualizer-up.sh
 nginx calls the URL from inside the container, so it must be reachable from
 there (`http://bff:3001` in Compose, not `http://localhost:3001`). Give it as
 `scheme://host:port` with no path. nginx's resolver ignores search domains, so
-Kubernetes uses the Service FQDN.
+the host must be a name nginx can resolve without them.
 
 ## How it connects to application data
 

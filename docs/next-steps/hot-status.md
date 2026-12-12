@@ -19,8 +19,6 @@ Spec: [`docs/superpowers/specs/2026-10-05-hot-status-banner-design.md`](../super
   login fallback. See the "http-purchase-registered → http-auth-login →
   http-me-hot-status" section of
   [`tests/performance/k6/README.md`](../../tests/performance/k6/README.md).
-  The Kubernetes runtime cannot run it yet: it has no optional dataset slot
-  ([punch-k8s.md](punch-k8s.md), follow-up 8).
 - **Smoke:** checks hot-status after an order for self.
 
 ## Why polling, not streaming

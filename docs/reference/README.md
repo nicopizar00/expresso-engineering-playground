@@ -11,9 +11,9 @@ committed behavior. They do not prove that an external deployment is running.
 | Call the BFF                                   | [HTTP API](http-api.md)                 |                                                        20 HTTP and SSE routes |
 | Configure a runtime or job                     | [Configuration](configuration.md)       |                                               39 first-party direct-read keys |
 | Understand persisted and in-memory state       | [Data and state](data-and-state.md)     |                                              7 Prisma models and 9 migrations |
-| Trace external boundaries and failure behavior | [Integrations](integrations.md)         |                                                       17 integration families |
-| Build artifacts or deploy a topology           | [Build and deploy](build-and-deploy.md) |     9 workspace packages, 5 Dockerfiles, 10 CI jobs, and deployment manifests |
-| Invoke repository commands                     | [CLI reference](../cli-reference.md)    | 30 `./dev` commands and 13 operational flag names, excluding help and aliases |
+| Trace external boundaries and failure behavior | [Integrations](integrations.md)         |                                                       14 integration families |
+| Build artifacts or deploy a topology           | [Build and deploy](build-and-deploy.md) |                            9 workspace packages, 5 Dockerfiles, and 9 CI jobs |
+| Invoke repository commands                     | [CLI reference](../cli-reference.md)    | 27 `./dev` commands and 19 operational flag names, excluding help and aliases |
 
 The [coverage ledger](../coverage.md) records denominators, count commands,
 review status, and outstanding work. [Findings](../findings.md) records behavior

@@ -113,4 +113,4 @@ Author self-review does not change a status from `Drafted` to `Reviewed`.
 - Review the existing architecture and performance owners marked review pending
   before treating their detailed claims as freshly verified.
 - Inspect the pinned Punch checkout before documenting internal dataset
-  replacement, deletion, and cluster artifact guarantees.
+  replacement and deletion guarantees.

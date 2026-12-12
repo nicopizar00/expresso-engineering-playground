@@ -75,10 +75,6 @@ override that file, which is why the scenarios export none. The BFF cart is
 keyed by session (the `sid` cookie), and k6 gives each VU its own cookie jar,
 so raising `vus` is safe: concurrent VUs land on distinct carts.
 
-On Kubernetes (`--runtime k8s`) `--config` takes a preset name, `--baseline`
-and `--quick` work, and load parameters are not available:
-[`../../../docs/performance/k8s-runtime.md`](../../../docs/performance/k8s-runtime.md).
-
 `./dev perf:*` stays non-interactive and never opens the picker. Punch's
 interactive menu (`PYTHONPATH=vendor/punch/src python3 -m punch menu
 tests/performance/k6/jobs`) is a separate entry point: after picking a
