@@ -82,10 +82,7 @@ docs/              Documentation hub
   walkthrough (curl tour, web app, visualizer, hot reload, k6, teardown) and
   troubleshooting.
 - [`docs/cli-reference.md`](./docs/cli-reference.md): the `./dev` command and
-  flag inventory, wrapper entry points, and separate `./k8s` commands.
-- [`docs/minikube-runbook.md`](./docs/minikube-runbook.md): step-by-step
-  `minikube` / `kubectl` instructions to run, monitor, and troubleshoot the
-  stack on minikube.
+  flag inventory and wrapper entry points.
 - [`docs/architecture/punch-implementation.md`](./docs/architecture/punch-implementation.md):
   Punch integration and documentation index.
 - [`docs/README.md`](./docs/README.md): documentation hub.

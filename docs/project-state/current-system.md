@@ -19,9 +19,7 @@ Source anchors: `apps/web/app/page.tsx`, `apps/bff/src/app.module.ts`,
 `apps/bff/src/modules/assets/assets.service.ts`,
 `apps/bff/src/modules/visualization/visualization.service.ts`,
 `apps/bff/src/modules/health/health.service.ts`, `apps/bff/src/common/telemetry.ts`,
-`infra/docker/compose.yaml`, `infra/k8s/kustomization.yaml`,
-`infra/k8s/perf/punch/kustomization.yaml`, `infra/argocd/applications/`,
-`vercel.json`, `scripts/pg/perf.py`, `scripts/pg/k8s_perf.py`,
+`infra/docker/compose.yaml`, `vercel.json`, `scripts/pg/perf.py`,
 `infra/observability/otel-collector-config.yaml`, and `tests/performance/k6/jobs/`.
 
 This page owns the system summary. HTTP contracts live in the
@@ -129,14 +127,6 @@ The local Compose core contains PostgreSQL, the BFF, and the OpenTelemetry
 Collector. Optional profiles add the web app, visualizer, Prisma Studio, or the
 Tempo, Prometheus, and Grafana observability stack.
 
-The minikube application deployment contains PostgreSQL, the BFF, web app,
-visualizer, and collector. A separate performance base installs Argo
-Workflows, SeaweedFS as an S3-compatible artifact store, and nine thin
-WorkflowTemplates, one per Punch job. The setup command separately enables minikube's registry
-addon when it builds performance images.
-
-Argo CD has two Applications. One syncs the performance platform, and the
-other syncs the application overlay with a post-sync performance smoke run.
 The repository also contains a web-only Vercel configuration; the CI workflow
 does not deploy it.
 
@@ -150,11 +140,9 @@ Tempo and exposes metrics for Prometheus when those optional services run.
 
 Performance tests are separate from the web performance section. Nine
 repository-owned job definitions select k6 HTTP or browser scenarios.
-Punch runs them through Docker Compose or submits them to Argo Workflows on
-Kubernetes.
+Punch runs them through Docker Compose.
 
 Local performance runs write datasets and reports under the test tree.
-Kubernetes runs store datasets and run artifacts in the configured S3 bucket.
 The [performance orchestrator guide](../performance/orchestrator.md) owns the
 job and dataset contract.
 

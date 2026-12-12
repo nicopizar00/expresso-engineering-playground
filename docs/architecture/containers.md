@@ -2,10 +2,9 @@
 
 > Status: Reviewed against HEAD 800ac16 by a fresh reader.
 
-This page owns the main Docker Compose topology and the application Kubernetes
-base. Drift anchors: `infra/docker/compose.yaml`,
-`infra/docker/compose.dev.yaml`, `infra/docker/compose.performance.yaml`, and
-`infra/k8s/`.
+This page owns the main Docker Compose topology. Drift anchors:
+`infra/docker/compose.yaml`, `infra/docker/compose.dev.yaml`, and
+`infra/docker/compose.performance.yaml`.
 
 ## Container map
 
@@ -104,14 +103,6 @@ Postgres and observability data, before running migrations and seeding.
 | `infra/docker/compose.yaml`             | Base stack with all profiles                                                                                                                                          |
 | `infra/docker/compose.dev.yaml`         | Dev stages for BFF and web and `:dev` tags for all three app images; sync BFF `src/`, web `app/` and `src/`, and visualizer `public/`, with selected rebuild triggers |
 | `infra/docker/compose.performance.yaml` | Separate k6 stack that does not alter the main stack lifecycle                                                                                                        |
-
-## Kubernetes (minikube)
-
-`infra/k8s/` deploys the five application services corresponding to the
-`core` + `web` + `viz` targets to minikube with Kustomize, keeping the Compose
-service names. Driven by `./dev k8s:up` /
-`k8s:forward` / `k8s:status` / `k8s:down`; details in
-[`infra/k8s/README.md`](../../infra/k8s/README.md).
 
 ## Browser request topology
 

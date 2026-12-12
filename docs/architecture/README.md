@@ -24,14 +24,14 @@ flowchart TD
   BFF --> Processes
 ```
 
-| Document                                          | Scope                                                                              |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [Container topology](containers.md)               | Compose services, CLI targets, host addresses, and Kubernetes application boundary |
-| [Browser and web entry point](web-entry-point.md) | Same-origin BFF and visualizer proxies, cookies, and browser routing               |
-| [BFF modules](bff-modules.md)                     | Module dependencies, shared route prefixes, and domain invariants                  |
-| [Observability](observability.md)                 | BFF telemetry, collector pipelines, Tempo, Prometheus, and Grafana                 |
-| [Local orchestrator](orchestrator-python.md)      | `./dev` dispatch and Docker orchestration mechanisms                               |
-| [End-to-end processes](processes.md)              | Checkout, visualization refresh, and performance execution across boundaries       |
+| Document                                          | Scope                                                                        |
+| ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [Container topology](containers.md)               | Compose services, CLI targets, and host addresses                            |
+| [Browser and web entry point](web-entry-point.md) | Same-origin BFF and visualizer proxies, cookies, and browser routing         |
+| [BFF modules](bff-modules.md)                     | Module dependencies, shared route prefixes, and domain invariants            |
+| [Observability](observability.md)                 | BFF telemetry, collector pipelines, Tempo, Prometheus, and Grafana           |
+| [Local orchestrator](orchestrator-python.md)      | `./dev` dispatch and Docker orchestration mechanisms                         |
+| [End-to-end processes](processes.md)              | Checkout, visualization refresh, and performance execution across boundaries |
 
 ## Performance engine boundary
 

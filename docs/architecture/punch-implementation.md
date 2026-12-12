@@ -49,8 +49,7 @@ then maps Punch's typed result to `./dev` output and exit codes.
 
 ## Integration invariants
 
-- One `perf:*` command → one job → at most one Compose run (compose
-  runtime) or one Argo Workflow (`--runtime k8s`).
+- One `perf:*` command → one job → at most one Compose run.
 - Command names live in the Expresso registry, not in Punch.
 - Job YAML, its baseline JSON, and the load flags are the only source of execution facts.
 - The adapter reads Punch's typed result, never its terminal output.

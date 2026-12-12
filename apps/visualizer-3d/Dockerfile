@@ -8,8 +8,7 @@
 #
 # BFF_INTERNAL_URL (scheme://host:port, reachable from this container) is
 # rendered into the nginx config at container start, so the same image can
-# target the compose service, a Kubernetes Service, or a BFF on the host
-# without a rebuild.
+# target the compose service or a BFF on the host without a rebuild.
 
 FROM nginx:1.27-alpine
 

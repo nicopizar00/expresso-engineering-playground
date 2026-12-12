@@ -23,29 +23,27 @@ git grep -n "TODO(next-steps/"
    SSE push is a follow-up.
 5. **[Observability follow-ups](observability-grafana.md)** — Loki, BFF
    metrics reader, alert rules.
-6. **[Punch on Kubernetes](punch-k8s.md)** — POC shipped (Argo Workflows +
-   Argo CD, local S3/ECR stand-ins); next: templates ready for Punch workflows, then the
-   `perf-job`/`perf-workflow` GitHub workflows against real AWS.
-7. **[Running Punch jobs and workflows on Expresso](perf-run-ux.md)**: single
+6. **[Running Punch jobs and workflows on Expresso](perf-run-ux.md)**: single
    jobs and Punch workflows run locally and from the `perf-job` and
    `perf-workflow` GitHub forms (verified on GitHub); next: settle the open
    questions so a person can run a job or a workflow from one page.
-8. **[Orders scaling](orders-scaling.md)**: every orders list is bounded;
+7. **[Orders scaling](orders-scaling.md)**: every orders list is bounded;
    the BFF's in-memory order cache and the load-test orders that fill it are
    not.
-9. **[Stage narrow layout](stage-narrow-layout.md)**: the homepage fits
+8. **[Stage narrow layout](stage-narrow-layout.md)**: the homepage fits
    phones and tablets; remaining: checkout in the cart drawer on phones,
    camera framing for the band, and scene cost on low-end phones.
-10. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
-    with its BFF stream, so the scene reconnects; remaining: a heartbeat and
-    watchdog with the Phase 3 contract work, and removing the stream route
-    once Next.js fixes its rewrite proxy.
+9. **[SSE liveness](sse-liveness.md)**: the homepage scene's stream ends
+   with its BFF stream, so the scene reconnects; remaining: a heartbeat and
+   watchdog with the Phase 3 contract work, and removing the stream route
+   once Next.js fixes its rewrite proxy.
 
 ## Done
 
 | Iteration                                    | Record                                                                           |
 | -------------------------------------------- | -------------------------------------------------------------------------------- |
 | Visualizer surface parity (2026-12-12)       | [visualizer-surface-parity.md](visualizer-surface-parity.md)                     |
+| Kubernetes runtime, retired (2026-12-12)     | [../archive/kubernetes/README.md](../archive/kubernetes/README.md)               |
 | Visualizer simplification (2026-12-10)       | [visualizer-simplification.md](visualizer-simplification.md)                     |
 | Load profiles (2026-12-09)                   | [load-profiles.md](load-profiles.md)                                             |
 | UAT remediation R1 to R16 (2026-12-06)       | [uat-remediation.md](uat-remediation.md)                                         |
