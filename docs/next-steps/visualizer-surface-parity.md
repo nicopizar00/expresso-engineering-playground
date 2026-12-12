@@ -25,7 +25,9 @@ gives the hero cup to the embedded scene only.
   file's directory (`infra/docker`), and `docker compose watch` (Compose
   5.6.0) starts without a warning when that path does not exist and then
   syncs nothing. The web rules include `apps/web/src`, where the iframe
-  wrapper and the message constants live. `test_every_watch_path_exists` in
+  wrapper and the message constants live, and restart the container when
+  `apps/web/next.config.mjs` changes, because `next dev` reads its `/viz` and
+  `/api/bff` rewrites only at start. `test_every_watch_path_exists` in
   `scripts/pg/tests/test_compose.py` fails on a watch path that does not
   exist.
 - `./dev smoke` compares every file in `apps/visualizer-3d/public` with what
@@ -46,10 +48,14 @@ gives the hero cup to the embedded scene only.
   settings.
 - `./dev up` rebuilds an app image only when its source changed. The bff,
   web, and visualizer images carry the label `mini-commerce.source-revision`,
-  a hash of the files their Dockerfile copies, including uncommitted edits
-  (`scripts/pg/revision.py`). `./dev up` builds each image whose label
-  differs from the working tree before it starts it; a second `./dev up`
-  with no edits rebuilt and recreated nothing. `./dev status` reports, for
+  a hash of the files their Dockerfile copies as Docker sends them
+  (`scripts/pg/revision.py`): the build context's `.dockerignore` decides,
+  matched the way Docker matches it, the `.dockerignore` itself counts, and
+  so do uncommitted edits. `./dev up` hashes once, builds each image whose
+  label differs from that hash, and labels the build with the same hash; a
+  second `./dev up` with no edits rebuilt and recreated nothing. Host caches
+  (`*.tsbuildinfo`, `.DS_Store`) are excluded from both build contexts, so a
+  local typecheck does not trigger a rebuild. `./dev status` reports, for
   each running app container, whether it was built from the working tree.
   `scripts/pg/tests/test_revision.py` fails when a Dockerfile copies a file
   the hash does not cover. `up --build` would have been simpler but costly:
@@ -65,11 +71,15 @@ gives the hero cup to the embedded scene only.
   the order, a hero in the embed only while the cart holds the cup, and
   equal again once the placed order's cup has landed on both. This covers
   the CUP-004 acceptance criterion "the same unchanged snapshot yields the
-  same scene on all surfaces" for those three. The spec passed against the
-  suite's `next dev` server and against the web container; with the embed
-  held on one frozen snapshot it failed, its diff showing the cup missing
-  from the embed. `apps/web/src/lib/visualizer/bridge.test.ts` checks that
-  `scene.js` uses exactly the three message names that `bridge.ts` exports.
+  same scene on all surfaces" for those three, and it requires both surfaces
+  on the stream (`live (sse)`) at the end. It runs alone and only when asked,
+  `pnpm --filter @mini-commerce/e2e test:e2e:parity`; the default run leaves
+  it out, because the other specs place real orders. The spec passed against
+  the suite's `next dev` server and against the web container; with the
+  embed held on one frozen snapshot it failed, its diff showing the cup
+  missing from the embed, and with both streams cut it failed on the status.
+  `apps/web/src/lib/visualizer/bridge.test.ts` checks that `scene.js`
+  handles and sends exactly the message names that `bridge.ts` exports.
 
 Watch paths that synced nothing likely contributed to `8f88fa2`, where the
 container kept serving scene files that were no longer on disk. This is an
@@ -127,11 +137,12 @@ such as the one `15cc3ba` fixed still shows on one surface only. `./dev
 smoke` reads a frame through nginx only; the live spec crosses both proxies,
 so such a fault fails it when it runs.
 
-**The surface comparison runs only locally.** The live spec needs a running
-stack and is not in CI: the `e2e-smoke` job only echoes a TODO
-(`.github/workflows/ci.yml:205`). It also needs a quiet stack, because an
-order placed by someone else while it runs can reach one surface before the
-other. The other visualizer specs replace `**/viz/**` and `**/api/bff/**`
+**The surface comparison runs only locally, on request.** The live spec
+needs a running stack and is not in CI: the `e2e-smoke` job only echoes a
+TODO (`.github/workflows/ci.yml:205`). It also needs a quiet stack, because
+an order placed by someone else while it runs can reach one surface before
+the other; the default e2e run leaves it out for that reason, and a load
+test beside it can still fail it. The other visualizer specs replace `**/viz/**` and `**/api/bff/**`
 with repository files and fixtures; they test scene behavior, not the
 surfaces.
 

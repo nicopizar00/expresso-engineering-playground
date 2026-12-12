@@ -73,21 +73,30 @@ describe("isReadyMessage", () => {
 
 // The scene is a static module outside this package, so it spells the names
 // itself; a rename on one side would leave the embed waiting for a message
-// the other side never sends.
+// the other side never sends. Names are read where the scene handles and
+// sends them, so a name left only in a comment or an unused string does not
+// count.
 describe("message names", () => {
-  it("match the names the scene uses", () => {
-    const scene = readFileSync(
-      new URL("../../../../visualizer-3d/public/scene.js", import.meta.url),
-      "utf8",
-    );
-    // String literals only: a comment naming a message is not a use of it.
-    const names = new Set(
-      [...scene.matchAll(/["'`](expresso:visualizer-[a-z-]+)["'`]/g)].map(
-        (match) => match[1],
+  const scene = readFileSync(
+    new URL("../../../../visualizer-3d/public/scene.js", import.meta.url),
+    "utf8",
+  );
+  const namesAt = (site: RegExp) =>
+    [...new Set([...scene.matchAll(site)].map((match) => match[1]))].sort();
+
+  it("match the messages the scene handles", () => {
+    expect(
+      namesAt(
+        /event\.data\?\.type === ["'`](expresso:visualizer-[a-z-]+)["'`]/g,
       ),
-    );
-    expect([...names].sort()).toEqual(
-      [PING_MESSAGE, READY_MESSAGE, SELECTION_MESSAGE].sort(),
-    );
+    ).toEqual([PING_MESSAGE, SELECTION_MESSAGE].sort());
+  });
+
+  it("match the message the scene sends", () => {
+    expect(
+      namesAt(
+        /postMessage\(\s*\{\s*type:\s*["'`](expresso:visualizer-[a-z-]+)["'`]/g,
+      ),
+    ).toEqual([READY_MESSAGE]);
   });
 });

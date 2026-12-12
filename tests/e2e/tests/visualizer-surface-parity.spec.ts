@@ -9,10 +9,13 @@ import { StorefrontPage } from "../pages/StorefrontPage";
 // nginx (directly on 3002, through the web app's /viz rewrite for the embed)
 // and the data from the BFF over SSE (through nginx, and through the web
 // app's stream route). Requires `./dev up viz` (BFF and visualizer running).
-// The embed loads from the suite's baseURL; set
+// It runs alone and only when asked (`pnpm --filter @mini-commerce/e2e
+// test:e2e:parity`, see playwright.config.ts): an order placed by anyone
+// else while it runs can reach one surface before the other, so the rest of
+// the suite, which places real orders, must not run beside it, and neither
+// may a load test. The embed loads from the suite's baseURL; set
 // E2E_BASE_URL=http://localhost:3000 E2E_SKIP_WEBSERVER=1 to check the web
-// container instead. Run it on a quiet stack: an order placed by anyone else
-// while it runs can reach one surface before the other.
+// container instead.
 //
 // The scene is read without changing it: three.js announces every Scene it
 // constructs to window.__THREE_DEVTOOLS__ when that is defined.
@@ -119,6 +122,9 @@ test("both surfaces render the same scene for the same orders", async ({
     expect(onStandalone.cups, "standalone rain").toContainEqual(
       expect.objectContaining({ orderId, state: "landed" }),
     );
+    // Both on the stream: polling alone would match too, with both SSE
+    // paths broken.
+    expect(onStandalone.status, "standalone status").toBe("live (sse)");
     expect(onEmbed, "embed scene vs standalone").toEqual(onStandalone);
   }).toPass(POLL);
 });

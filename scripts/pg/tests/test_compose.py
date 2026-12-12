@@ -69,6 +69,26 @@ class SourceRevisionEnvTests(unittest.TestCase):
             compose.run_bff_dev(["true"])
         self.assertEqual(run.call_args.kwargs["env"], revisions)
 
+    def test_revisions_are_hashed_per_command(self) -> None:
+        # An edit between two commands must reach the second one's label.
+        with mock.patch.object(
+            compose.revision, "tree_revisions", side_effect=[{"web": "w1"}, {"web": "w2"}]
+        ), mock.patch.object(compose.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            compose.run(["build", "web"])
+            compose.run(["up", "-d"])
+        labels = [call.kwargs["env"]["WEB_SOURCE_REVISION"] for call in run.call_args_list]
+        self.assertEqual(labels, ["w1", "w2"])
+
+    def test_given_revisions_are_used_as_is(self) -> None:
+        with mock.patch.object(compose.revision, "tree_revisions") as trees, mock.patch.object(
+            compose.subprocess, "run"
+        ) as run:
+            run.return_value.returncode = 0
+            compose.run(["build", "web"], revisions={"web": "w9"})
+        trees.assert_not_called()
+        self.assertEqual(run.call_args.kwargs["env"]["WEB_SOURCE_REVISION"], "w9")
+
     def test_read_only_commands_skip_hashing(self) -> None:
         with mock.patch.object(compose, "env") as env, mock.patch.object(
             compose.subprocess, "run"
@@ -112,6 +132,18 @@ class DevOverrideImageTests(unittest.TestCase):
                 rf"- action: sync\n\s+path: \.\./\.\./apps/web/{folder}\n"
                 rf"\s+target: /workspace/apps/web/{folder}\n",
             )
+
+    # next dev reads next.config.mjs (the /viz and /api/bff rewrites) only
+    # when it starts, so a synced edit must also restart the container.
+    def test_web_watch_restarts_on_next_config(self) -> None:
+        text = COMPOSE_DEV_FILE.read_text()
+        block = re.search(r"^  web:\n((?:    .*\n|\n)+)", text, re.MULTILINE)
+        self.assertIsNotNone(block)
+        self.assertRegex(
+            block.group(1),
+            r"- action: sync\+restart\n\s+path: \.\./\.\./apps/web/next\.config\.mjs\n"
+            r"\s+target: /workspace/apps/web/next\.config\.mjs\n",
+        )
 
 
 if __name__ == "__main__":

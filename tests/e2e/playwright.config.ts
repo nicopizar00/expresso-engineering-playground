@@ -6,6 +6,11 @@ const parsedBaseURL = new URL(baseURL);
 const webServerPort =
   parsedBaseURL.port || (parsedBaseURL.protocol === "https:" ? "443" : "80");
 const skipWebServer = process.env.E2E_SKIP_WEBSERVER === "1";
+// The surface parity spec compares the live embed and standalone scenes, so
+// no other spec may place orders while it runs: E2E_SURFACE_PARITY=1 runs it
+// alone (pnpm test:e2e:parity), and the default run leaves it out.
+const SURFACE_PARITY = /visualizer-surface-parity\.spec\.ts$/;
+const surfaceParityOnly = process.env.E2E_SURFACE_PARITY === "1";
 
 export default defineConfig({
   testDir: "./tests",
@@ -33,10 +38,17 @@ export default defineConfig({
     video: "retain-on-failure",
   },
   projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-    },
+    surfaceParityOnly
+      ? {
+          name: "surface-parity",
+          use: { ...devices["Desktop Chrome"] },
+          testMatch: SURFACE_PARITY,
+        }
+      : {
+          name: "chromium",
+          use: { ...devices["Desktop Chrome"] },
+          testIgnore: SURFACE_PARITY,
+        },
   ],
   outputDir: "test-results",
   webServer: skipWebServer

@@ -15,18 +15,26 @@ from pg import compose, revision, status, up  # noqa: E402
 class RebuildStaleImagesTests(unittest.TestCase):
     def _rebuild(self, labels):
         images = {s: f"docker-{s}" for s in ("bff", "web", "visualizer-3d")}
-        trees = {"bff": "b1", "web": "w1", "visualizer-3d": "v1"}
         with mock.patch.object(compose, "images", return_value=images), mock.patch.object(
-            revision, "tree_revisions", return_value=trees
+            revision, "tree_revisions", return_value=self.trees
         ), mock.patch.object(revision, "image_label", side_effect=labels.get), mock.patch.object(
             compose, "run", return_value=0
         ) as run, mock.patch("builtins.print"):
-            up._rebuild_stale_images(["bff", "web"], ["web"])
-        return [call.args[0] for call in run.call_args_list]
+            used = up._rebuild_stale_images(["bff", "web"], ["web"])
+        self.assertEqual(used, self.trees)
+        return run.call_args_list
+
+    trees = {"bff": "b1", "web": "w1", "visualizer-3d": "v1"}
 
     def test_builds_only_the_stale_images(self) -> None:
-        cmds = self._rebuild({"docker-bff": "b1", "docker-web": "old"})
-        self.assertEqual(cmds, [["build", "web"]])
+        calls = self._rebuild({"docker-bff": "b1", "docker-web": "old"})
+        self.assertEqual([call.args[0] for call in calls], [["build", "web"]])
+
+    def test_build_is_labelled_with_the_compared_revisions(self) -> None:
+        # One hash for the comparison and the label: an edit while ./dev up
+        # migrates must not stamp the build with a revision it was not.
+        (call,) = self._rebuild({"docker-bff": "b1", "docker-web": "old"})
+        self.assertEqual(call.kwargs["revisions"], self.trees)
 
     def test_builds_nothing_when_every_image_is_current(self) -> None:
         self.assertEqual(self._rebuild({"docker-bff": "b1", "docker-web": "w1"}), [])

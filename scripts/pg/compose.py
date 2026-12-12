@@ -6,13 +6,12 @@ playground.mjs:851 for the same workaround.
 
 from __future__ import annotations
 
-import functools
 import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
 from pg import revision
 from pg.paths import COMPOSE_DEV_FILE, COMPOSE_FILE
@@ -21,15 +20,20 @@ from pg.paths import COMPOSE_DEV_FILE, COMPOSE_FILE
 # label it (pg.revision); read-only commands skip the hashing.
 _BUILDING = frozenset({"build", "create", "run", "up", "watch"})
 
-
-@functools.lru_cache(maxsize=1)
-def env() -> Dict[str, str]:
-    """The process environment plus each app image's source revision."""
-    return {**os.environ, **revision.revision_env(revision.tree_revisions())}
+Revisions = Mapping[str, Optional[str]]
 
 
-def _env_for(args: Sequence[str]) -> Optional[Dict[str, str]]:
-    return env() if args and args[0] in _BUILDING else None
+def env(revisions: Optional[Revisions] = None) -> Dict[str, str]:
+    """The process environment plus each app image's source revision:
+    `revisions` when given, else hashed now, so an edit made since an
+    earlier command reaches this one's label."""
+    if revisions is None:
+        revisions = revision.tree_revisions()
+    return {**os.environ, **revision.revision_env(revisions)}
+
+
+def _env_for(args: Sequence[str], revisions: Optional[Revisions]) -> Optional[Dict[str, str]]:
+    return env(revisions) if args and args[0] in _BUILDING else None
 
 
 def _flatten_profiles(profiles: Optional[Iterable[str]]) -> List[str]:
@@ -60,9 +64,12 @@ def run(
     profiles: Optional[Iterable[str]] = None,
     extra_files: Optional[Sequence[Path]] = None,
     check: bool = True,
+    revisions: Optional[Revisions] = None,
 ) -> int:
+    """`revisions` labels any image this command builds; by default the
+    working tree is hashed when the command runs."""
     cmd = base_cmd(profiles=profiles, extra_files=extra_files) + list(args)
-    result = subprocess.run(cmd, check=False, env=_env_for(args))
+    result = subprocess.run(cmd, check=False, env=_env_for(args, revisions))
     if check and result.returncode != 0:
         raise SystemExit(result.returncode)
     return result.returncode
@@ -75,7 +82,9 @@ def capture(
     extra_files: Optional[Sequence[Path]] = None,
 ) -> subprocess.CompletedProcess:
     cmd = base_cmd(profiles=profiles, extra_files=extra_files) + list(args)
-    return subprocess.run(cmd, capture_output=True, text=True, check=False, env=_env_for(args))
+    return subprocess.run(
+        cmd, capture_output=True, text=True, check=False, env=_env_for(args, None)
+    )
 
 
 def images(*, profiles: Optional[Iterable[str]] = None) -> Dict[str, str]:

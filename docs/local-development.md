@@ -158,7 +158,8 @@ dashboard. Topology: [`architecture/observability.md`](architecture/observabilit
 Switches the BFF and web containers to their `dev` stages and runs
 `docker compose watch`. Edits under `apps/bff/src/**` trigger
 `nest start --watch`; edits under `apps/web/app/**` or `apps/web/src/**`
-trigger `next dev` HMR. `Ctrl+C` exits watch mode; containers keep running.
+trigger `next dev` HMR, and an edit to `apps/web/next.config.mjs` restarts the
+web container. `Ctrl+C` exits watch mode; containers keep running.
 
 ### Host mode (Node + pnpm)
 
