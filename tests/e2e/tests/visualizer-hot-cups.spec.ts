@@ -33,6 +33,11 @@ declare global {
       tick: (now: number, wall?: number) => void;
       cups: () => LabCup[];
       meshCounts: () => number[];
+      partMatrices: () => {
+        name: string;
+        actual: number[];
+        expected: number[];
+      }[];
     };
   }
 }
@@ -254,7 +259,35 @@ test("a cup is drawn in the scene", async ({ page }) => {
   ).toEqual([1, 1, 1, 1]);
 });
 
+test("a stacked cup preserves each espresso part transform", async ({
+  page,
+}) => {
+  const cups = await run(page, [orders(0, 1)]);
+  expect(cups[0]?.state).toBe("landed");
+  const parts = await getFrame(page)
+    .locator("body")
+    .evaluate(() => window.__hotCupTest.partMatrices());
+
+  expect(parts.map(({ name }) => name)).toEqual([
+    "saucer",
+    "body",
+    "coffee",
+    "handle",
+  ]);
+  for (const { name, actual, expected } of parts) {
+    for (const [index, element] of expected.entries()) {
+      expect(
+        Math.abs(actual[index]! - element),
+        `${name} matrix element ${index}`,
+      ).toBeLessThanOrEqual(1e-6);
+    }
+  }
+});
+
 const inspectionScript = `
+import { ESPRESSO_PALETTE } from "./materials.js";
+import { buildEspressoGroup } from "./objects/espresso-cup.js";
+
 let stackLab;
 let stackLabGroup;
 let stackLabWall;
@@ -271,6 +304,22 @@ window.__hotCupTest = {
   cups() { return stackLab.cups(); },
   meshCounts() {
     return stackLabGroup.children.filter(object => object.isInstancedMesh).map(mesh => mesh.count);
+  },
+  partMatrices() {
+    const reference = buildEspressoGroup(ESPRESSO_PALETTE.midBeige);
+    reference.scale.setScalar(0.4);
+    reference.rotation.y = Math.atan2(1.5, 2.0);
+    reference.position.set(...stackLab.cups()[0].position);
+    reference.updateMatrixWorld(true);
+    return stackLabGroup.children.filter(object => object.isInstancedMesh).map((mesh, index) => {
+      const actual = new THREE.Matrix4();
+      mesh.getMatrixAt(0, actual);
+      return {
+        name: mesh.name,
+        actual: actual.toArray(),
+        expected: reference.children[index].matrixWorld.toArray(),
+      };
+    });
   },
 };
 `;

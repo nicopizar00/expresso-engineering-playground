@@ -145,7 +145,9 @@ export function createStackRenderer({ stackGroup, maxCups = 2000 }) {
           falling.delete(index);
         }
         for (const { mesh, transform } of parts) {
-          instanceMatrix.copy(transform).setPosition(x, cup.position[1], z);
+          instanceMatrix
+            .makeTranslation(x, cup.position[1], z)
+            .multiply(transform);
           mesh.setMatrixAt(index, instanceMatrix);
         }
       }
