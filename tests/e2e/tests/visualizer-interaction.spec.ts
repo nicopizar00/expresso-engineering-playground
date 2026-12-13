@@ -13,28 +13,16 @@ const product = {
 };
 const timestamp = "2026-09-14T12:00:00.000Z";
 
-type Snapshot = {
-  rain: Array<{
-    id: string;
-    state: string;
-    x: number;
-    y: number;
-    z: number;
-    height: number;
-  }>;
-};
+type StackCup = { orderId: string; state: string };
 
 declare global {
   interface Window {
     __visualizerTest: {
-      snapshot: () => Snapshot;
+      snapshot: () => StackCup[];
       maxCupCount: (durationMs: number) => Promise<number>;
       // latestActivityAt of every snapshot the scene rendered, in order.
       scenes: () => number[];
-      simulateBurst: (count: number) => {
-        seen: string[];
-        floor: Array<{ id: string; state: string }>;
-      };
+      simulateBurst: () => StackCup[];
       simulateDedupe: () => {
         baseline: string[];
         first: string[];
@@ -135,7 +123,8 @@ async function installScene(
       }
       return json({ scene: scene(3) });
     }
-    if (endpoint === "/visualization") return json({ scene: scene() });
+    if (endpoint === "/visualization")
+      return json({ scene: scene(10 + sceneOrders.length) });
     if (endpoint === "/visualization/events") {
       streamRequests += 1;
       if (options.staleFirstPoll && streamRequests === 1)
@@ -144,7 +133,7 @@ async function installScene(
         ? { ...scene(99), products: {} }
         : options.staleFirstPoll
           ? scene(2)
-          : scene();
+          : scene(20 + sceneOrders.length);
       return route.fulfill({
         contentType: "text/event-stream",
         body: `data: ${JSON.stringify({ scene: frameScene })}\n\n`,
@@ -262,7 +251,7 @@ test("the scene shows no cup while the cart holds one", async ({ page }) => {
   ).toBe(0);
 });
 
-test("a placed order rains from the scene data, not from the page", async ({
+test("a placed order adds a cup only when the scene carries it", async ({
   page,
 }) => {
   await installScene(page, { freezeScene: true });
@@ -276,10 +265,10 @@ test("a placed order rains from the scene data, not from the page", async ({
   await page.getByRole("button", { name: "Place Order", exact: true }).click();
   await expect(page.getByTestId("home-orders")).toBeVisible();
   await page.waitForTimeout(3_000);
-  expect((await snapshot(frame)).rain).toEqual([]);
+  expect(await snapshot(frame)).toEqual([]);
 });
 
-test("the visitor's order rains once the scene data carries it", async ({
+test("the same order from a poll and the stream adds one cup", async ({
   page,
 }) => {
   await installScene(page);
@@ -293,13 +282,18 @@ test("the visitor's order rains once the scene data carries it", async ({
   await page.getByRole("button", { name: "Place Order", exact: true }).click();
   // The mocked stream ends after one frame, so polling delivers the order.
   await expect
-    .poll(async () => (await snapshot(frame)).rain.map((cup) => cup.id), {
+    .poll(async () => (await snapshot(frame)).map((cup) => cup.orderId), {
       timeout: 10_000,
     })
     .toEqual(["ord_viz_placed"]);
+  const scenes = () => frame.evaluate(() => window.__visualizerTest.scenes());
+  await expect
+    .poll(scenes, { timeout: 10_000 })
+    .toEqual(expect.arrayContaining([12, 22]));
+  expect(await snapshot(frame)).toMatchObject([{ orderId: "ord_viz_placed" }]);
 });
 
-test("a snapshot seeds the baseline once and replays rain nothing twice", async ({
+test("a snapshot seeds the baseline once and reconnects dedupe orders", async ({
   page,
 }) => {
   await installScene(page);
@@ -318,15 +312,15 @@ test("the scene is empty and says offline when the BFF is down on first load", a
   const frame = await sceneFrame(page);
   await expect(frame.locator("#status")).toHaveText("offline");
   await expect(frame.locator("#sample-scene")).toHaveCount(0);
-  expect((await snapshot(frame)).rain).toEqual([]);
+  expect(await snapshot(frame)).toEqual([]);
 
-  // The first real snapshot seeds the rain baseline: old orders never rain.
+  // The first real snapshot seeds the baseline without adding cups.
   restoreScene();
   await expect(frame.locator("#status")).toContainText("live", {
     timeout: 10_000,
   });
   await page.waitForTimeout(500);
-  expect((await snapshot(frame)).rain).toEqual([]);
+  expect(await snapshot(frame)).toEqual([]);
 });
 
 test("a poll that finishes after the stream took over is not rendered", async ({
@@ -381,33 +375,25 @@ test("a stream that ends starts polling", async ({ page }) => {
   await expect.poll(() => polls, { timeout: 3_000 }).toBeGreaterThan(before);
 });
 
-test("a burst queues the newest ten and the floor keeps the newest seven", async ({
+test("a burst of more than ten new orders adds a cup for each without dropping any", async ({
   page,
 }) => {
   await installScene(page);
   const frame = await openScene(page);
-  const { seen, floor } = await frame.evaluate(() =>
-    window.__visualizerTest.simulateBurst(15),
+  const cups = await frame.evaluate(() =>
+    window.__visualizerTest.simulateBurst(),
   );
-  const ids = (count: number) =>
-    Array.from({ length: count }, (_, i) => `stack-${i}`).sort();
-  expect(seen).toEqual(ids(10));
-  expect(floor.map((cup) => cup.id).sort()).toEqual(ids(7));
-  for (const cup of floor) expect(cup.state).toBe("landed");
+  expect(cups.map((cup) => cup.orderId)).toEqual(
+    Array.from({ length: 30 }, (_, index) => `stack-${index}`),
+  );
+  expect(cups.every((cup) => cup.state === "landed")).toBe(true);
 });
 
 const inspectionScript = `
-function inspectRain(group) {
-  return group.children.map(cup => ({
-    id: cup.userData.orderId, state: cup.userData.state,
-    x: cup.position.x, y: cup.position.y, z: cup.position.z,
-    height: new THREE.Box3().setFromObject(cup).getSize(new THREE.Vector3()).y,
-  }));
-}
 const renderedScenes = [];
 {
-  const handleScene = rainRenderer.handleScene;
-  rainRenderer.handleScene = (sceneData) => {
+  const handleScene = stackRenderer.handleScene;
+  stackRenderer.handleScene = (sceneData) => {
     renderedScenes.push(sceneData?.latestActivityAt);
     return handleScene(sceneData);
   };
@@ -418,60 +404,43 @@ window.__visualizerTest = {
     const end = performance.now() + durationMs;
     let maxCount = 0;
     do {
-      let count = 0;
-      scene.traverse(object => {
-        if (object.userData.isHero || typeof object.userData.orderId === 'string') count++;
-      });
-      maxCount = Math.max(maxCount, count);
+      maxCount = Math.max(maxCount, stackGroup.userData.stackCups.length);
       await new Promise(resolve => requestAnimationFrame(resolve));
     } while (performance.now() < end);
     return maxCount;
   },
   simulateDedupe() {
-    const ids = (group) => group.children.map(cup => cup.userData.orderId);
+    const ids = (group) => group.userData.stackCups.map(cup => cup.orderId);
     const snapshotWith = (...orderIds) => ({ recentOrders: orderIds.map(orderId => ({ orderId })) });
     const group = new THREE.Group();
-    const rain = createRainRenderer({ rainGroup: group });
-    rain.handleScene(snapshotWith('old'));
-    rain.tick(0);
+    const stack = createStackRenderer({ stackGroup: group });
+    stack.handleScene(snapshotWith('old'));
+    stack.tick(0);
     const baseline = ids(group);
-    rain.handleScene(snapshotWith('a', 'old'));
-    rain.tick(200);
+    stack.handleScene(snapshotWith('a', 'old'));
+    stack.tick(200);
     const first = ids(group);
-    rain.handleScene(snapshotWith('a', 'old'));
-    rain.tick(400);
+    stack.handleScene(snapshotWith('a', 'old'));
+    stack.tick(400);
     const replay = ids(group);
-    // A reloaded scene: its first snapshot already carries 'a'.
     const fresh = new THREE.Group();
-    const reloaded = createRainRenderer({ rainGroup: fresh });
+    const reloaded = createStackRenderer({ stackGroup: fresh });
     reloaded.handleScene(snapshotWith('a', 'old'));
     reloaded.tick(0);
     reloaded.tick(200);
     return { baseline, first, replay, reloaded: ids(fresh) };
   },
-  snapshot() {
-    return {
-      rain: inspectRain(rainGroup),
-    };
-  },
-  // One snapshot carrying count new hot orders, newest first (stack-0 is
-  // the newest), played until the queue drains and every cup has landed.
-  simulateBurst(count) {
+  snapshot: () => stackGroup.userData.stackCups,
+  simulateBurst() {
     const group = new THREE.Group();
-    const rain = createRainRenderer({ rainGroup: group });
-    rain.handleScene({ recentOrders: [] });
-    const coolsAt = new Date(Date.now() + 600000).toISOString();
-    rain.handleScene({ recentOrders: Array.from({ length: count }, (_, i) =>
-      ({ orderId: 'stack-' + i, temperature: 'hot', coolsAt })) });
-    const seen = new Set();
-    for (let now = 0; now <= count * 150 + 8000; now += 150) {
-      rain.tick(now);
-      for (const cup of group.children) seen.add(cup.userData.orderId);
+    const stack = createStackRenderer({ stackGroup: group });
+    stack.handleScene({ recentOrders: [] });
+    for (let batch = 0; batch < 3; batch++) {
+      stack.handleScene({ recentOrders: Array.from({ length: 10 }, (_, index) =>
+        ({ orderId: 'stack-' + (batch * 10 + 9 - index) })) });
     }
-    return {
-      seen: [...seen].sort(),
-      floor: group.children.map(cup => ({ id: cup.userData.orderId, state: cup.userData.state })),
-    };
+    for (let now = 0; now <= 5000; now += 16) stack.tick(now);
+    return group.userData.stackCups;
   },
 };
 `;

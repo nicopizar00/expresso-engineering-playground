@@ -6,14 +6,15 @@
 //   • geometry/frustum.js   — buildSquareFrustum, buildOpenFrustum
 //   • objects/room.js       — room and floor grid
 //   • objects/espresso-cup.js — Classic Espresso (ESPRESSO_CFG dev entry)
-//   • objects/disposal.js   — clearGroup (canvas-texture-aware)
-//   • layout/rain-render.js — placed-order falling-cup rain (CUP-006)
+//   • objects/steam.js      — animated steam puffs
+//   • layout/stack-layout.js — spiral grid and cup slots
+//   • layout/stack-render.js — falling cups and shared stack meshes
 //   • transport.js          — SSE primary + polling fallback
 
 import * as THREE from "three";
 import { ROOM, buildRoom } from "./objects/room.js";
 import { initTransport } from "./transport.js";
-import { createRainRenderer } from "./layout/rain-render.js";
+import { createStackRenderer } from "./layout/stack-render.js";
 
 // DOM refs
 const stage     = document.getElementById("stage");
@@ -49,16 +50,16 @@ scene.add(keyLight);
 buildRoom(scene, ROOM);
 
 // The order renderer uses the scene transport and advances in the frame loop.
-const rainGroup = new THREE.Group();
-scene.add(rainGroup);
-const rainRenderer = createRainRenderer({ rainGroup });
+const stackGroup = new THREE.Group();
+scene.add(stackGroup);
+const stackRenderer = createStackRenderer({ stackGroup });
 
 // Only real snapshots reach onScene: a failed first fetch renders nothing,
-// so the rain baseline waits for the first real snapshot.
+// so the stack baseline waits for the first real snapshot.
 const transport = initTransport({
   onScene(sceneData) {
     try {
-      rainRenderer.handleScene(sceneData);
+      stackRenderer.handleScene(sceneData);
     } catch {
       // Keep the transport running if rendering a snapshot fails.
     }
@@ -66,9 +67,9 @@ const transport = initTransport({
   statusEl,
 });
 
-// One frame loop: advance the rain, then paint the whole scene.
+// One frame loop: advance the stack, then paint the whole scene.
 function frame() {
-  rainRenderer.tick(performance.now());
+  stackRenderer.tick(performance.now());
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

@@ -61,7 +61,7 @@ export const ESPRESSO_CFG = {
 //    calling buildOpenFrustum with different topW / botW / bodyH values
 //    and routing via a second category flag in metadata.
 // =============================================================================
-export function buildEspressoGroup(color, cfg = ESPRESSO_CFG) {
+export function buildEspressoParts(color, cfg = ESPRESSO_CFG) {
   const {
     bodyTopW, bodyBotW, bodyH,
     saucerTopW, saucerBotW, saucerH, gap,
@@ -69,44 +69,53 @@ export function buildEspressoGroup(color, cfg = ESPRESSO_CFG) {
     coffeeShrink, texSize,
   } = cfg;
 
-  const tex   = makePsxTexture(color, texSize);
+  const tex = makePsxTexture(color, texSize);
   const mkMat = () => new THREE.MeshLambertMaterial({ map: tex, flatShading: true });
-  const group = new THREE.Group();
-
-  // ── Saucer — single tapered piece: wide at top, narrow at foot ───────────
-  // saucerTopW > saucerBotW → four sloped side faces read as a dish from any
-  // angle, replacing the old two-piece flat coaster.
-  const saucer = new THREE.Mesh(
-    buildSquareFrustum(saucerTopW, saucerBotW, saucerH),
-    mkMat(),
-  );
-  group.add(saucer);
-
-  // ── Cup body — open-top so the coffee fill is visible through the rim ─────
   const cupBotY = saucerH + gap;
-  const cup     = new THREE.Mesh(buildOpenFrustum(bodyTopW, bodyBotW, bodyH), mkMat());
-  cup.position.y = cupBotY;
-  group.add(cup);
-
-  // ── Coffee fill ───────────────────────────────────────────────────────────
   const coffeeW = bodyTopW - coffeeShrink;
-  const coffee  = new THREE.Mesh(
-    new THREE.PlaneGeometry(coffeeW, coffeeW),
-    new THREE.MeshBasicMaterial({ color: ESPRESSO_PALETTE.coffee }),
-  );
-  coffee.rotation.x = -Math.PI / 2;
-  coffee.position.y = cupBotY + bodyH - 0.01; // inside the open cup, near the rim
-  group.add(coffee);
-
-  // ── Handle ────────────────────────────────────────────────────────────────
   const handleX = bodyBotW / 2 + handleGap + handleW / 2;
   const handleY = cupBotY + bodyH / 2;
-  const handle  = new THREE.Mesh(
-    new THREE.PlaneGeometry(handleW, handleH),
-    new THREE.MeshLambertMaterial({ map: tex, flatShading: true, side: THREE.DoubleSide }),
-  );
-  handle.position.set(handleX, handleY, 0);
-  group.add(handle);
 
+  return [
+    {
+      name: "saucer",
+      geometry: buildSquareFrustum(saucerTopW, saucerBotW, saucerH),
+      material: mkMat(),
+      matrix: new THREE.Matrix4(),
+    },
+    {
+      name: "body",
+      geometry: buildOpenFrustum(bodyTopW, bodyBotW, bodyH),
+      material: mkMat(),
+      matrix: new THREE.Matrix4().makeTranslation(0, cupBotY, 0),
+    },
+    {
+      name: "coffee",
+      geometry: new THREE.PlaneGeometry(coffeeW, coffeeW),
+      material: new THREE.MeshBasicMaterial({ color: ESPRESSO_PALETTE.coffee }),
+      matrix: new THREE.Matrix4()
+        .makeRotationX(-Math.PI / 2)
+        .setPosition(0, cupBotY + bodyH - 0.01, 0),
+    },
+    {
+      name: "handle",
+      geometry: new THREE.PlaneGeometry(handleW, handleH),
+      material: new THREE.MeshLambertMaterial({
+        map: tex,
+        flatShading: true,
+        side: THREE.DoubleSide,
+      }),
+      matrix: new THREE.Matrix4().makeTranslation(handleX, handleY, 0),
+    },
+  ];
+}
+
+export function buildEspressoGroup(color, cfg = ESPRESSO_CFG) {
+  const group = new THREE.Group();
+  for (const { geometry, material, matrix } of buildEspressoParts(color, cfg)) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.applyMatrix4(matrix);
+    group.add(mesh);
+  }
   return group;
 }

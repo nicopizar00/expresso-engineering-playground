@@ -21,13 +21,18 @@ import { StorefrontPage } from "../pages/StorefrontPage";
 
 const VIZ_URL = process.env.E2E_VIZ_URL ?? "http://localhost:3002";
 
-type Cup = { orderId: string; state: string; spot: number; steaming: boolean };
+type Cup = {
+  orderId: string;
+  state: string;
+  column: number;
+  level: number;
+  steaming: boolean;
+};
 type SurfaceScene = { status: string; cups: Cup[] };
 
 type SceneObject = {
   userData: Record<string, unknown>;
   traverse: (visit: (object: SceneObject) => void) => void;
-  getObjectByName: (name: string) => { visible: boolean } | undefined;
 };
 
 declare global {
@@ -50,14 +55,17 @@ function observeScenes() {
 function readScene(): SurfaceScene {
   const cups: Cup[] = [];
   window.__surfaceScene?.traverse((object) => {
-    const data = object.userData;
-    if (typeof data.orderId === "string") {
-      cups.push({
-        orderId: data.orderId,
-        state: String(data.state),
-        spot: Number(data.spot),
-        steaming: Boolean(object.getObjectByName("steam")?.visible),
-      });
+    const records = object.userData.stackCups;
+    if (Array.isArray(records)) {
+      for (const {
+        orderId,
+        state,
+        column,
+        level,
+        steaming,
+      } of records as Cup[]) {
+        cups.push({ orderId, state, column, level, steaming });
+      }
     }
   });
   cups.sort((a, b) => a.orderId.localeCompare(b.orderId));
@@ -103,7 +111,7 @@ test("both surfaces render the same scene for the same orders", async ({
     expect(onEmbed, "embed scene vs standalone").toEqual(onStandalone);
   }).toPass(POLL);
 
-  // The placed order rains on both surfaces.
+  // Both surfaces add the placed order to the stack.
   await storefront.openCart();
   await storefront.proceedToCheckoutFromCartDrawer();
   await expect(storefront.placeOrderButton()).toBeEnabled();
@@ -112,7 +120,7 @@ test("both surfaces render the same scene for the same orders", async ({
 
   await expect(async () => {
     const [onStandalone, onEmbed] = await surfaces();
-    expect(onStandalone.cups, "standalone rain").toContainEqual(
+    expect(onStandalone.cups, "standalone stack").toContainEqual(
       expect.objectContaining({ orderId, state: "landed" }),
     );
     // Both on the stream: polling alone would match too, with both SSE

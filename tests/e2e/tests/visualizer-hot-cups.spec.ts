@@ -2,11 +2,6 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Frame, type Page } from "@playwright/test";
 
-// Hot cups: a placed order's rain cup lands on the floor and steams while the
-// order is hot, then leaves at its coolsAt. The app and Three.js modules are
-// real; only API responses are fixtures, and scene inspection is appended to
-// the served module.
-
 const publicDir = path.resolve(__dirname, "../../../apps/visualizer-3d/public");
 const product = {
   productId: "prod_hot_espresso",
@@ -16,39 +11,13 @@ const product = {
   category: "drink",
   price: { amountMinor: 350, currency: "USD" },
 };
-// Floor spots for landed cups (layout/rain-render.js).
-const FLOOR_SPOTS = 7;
-
-type SceneOrder = {
-  orderId: string;
-  customerName: null;
-  temperature: "hot" | "cold";
-  coolsAt: string;
-  vizStatus: "ok" | "idle";
-  total: typeof product.price;
-  lineCount: number;
-  placedAt: string;
-  updatedAt: string;
-};
-
-type Bounds = { left: number; right: number; bottom: number; top: number };
-type RainCup = {
-  id: string;
-  state: string;
-  steaming: boolean;
-  puffY: number[];
-  position: number[];
-  bounds: Bounds;
-};
-type Snapshot = {
-  rain: RainCup[];
-};
-
 type LabCup = {
-  id: string;
+  orderId: string;
+  column: number;
+  level: number;
   state: string;
   steaming: boolean;
-  landedWall: number | null;
+  position: [number, number, number];
 };
 type LabOrder = {
   orderId: string;
@@ -59,55 +28,25 @@ type LabOrder = {
 declare global {
   interface Window {
     __hotCupTest: {
-      snapshot: () => Snapshot;
-      // A private rain renderer driven by hand: `wall` is the browser clock
-      // the renderer reads, so a test controls time exactly.
-      lab: {
-        start: () => void;
-        scene: (orders: LabOrder[]) => void;
-        fall: (wallMinusNow: number) => void;
-        at: (wall: number) => void;
-        cups: () => LabCup[];
-        // Pins Date.now(), which the renderer reads for a cold deadline.
-        clock: (wall: number) => void;
-      };
+      start: (wall: number) => void;
+      scene: (orders: LabOrder[]) => void;
+      tick: (now: number, wall?: number) => void;
+      cups: () => LabCup[];
+      meshCounts: () => number[];
     };
   }
 }
 
-function sceneOrder(
-  orderId: string,
-  temperature: "hot" | "cold",
-  coolsInMs: number,
-  ageMs = 1_000,
-): SceneOrder {
-  const now = Date.now();
-  const placedAt = new Date(now - ageMs).toISOString();
-  return {
-    orderId,
-    customerName: null,
-    temperature,
-    coolsAt: new Date(now + coolsInMs).toISOString(),
-    vizStatus: temperature === "hot" ? "ok" : "idle",
-    total: product.price,
-    lineCount: 1,
-    placedAt,
-    updatedAt: placedAt,
-  };
-}
-
-// `orders` is read on every scene request (newest first, as the BFF sends
-// it), so a test can change it and reconnect to deliver a new snapshot.
-async function installScene(page: Page, orders: SceneOrder[]) {
+async function installScene(page: Page) {
   const scene = () => ({
     products: [{ ...product, status: "ok" }],
-    recentOrders: orders,
+    recentOrders: [],
     orderAggregates: {
-      totalCount: orders.length,
+      totalCount: 0,
       olderCount: 0,
       temperatureCounts: {
-        hot: orders.filter((o) => o.temperature === "hot").length,
-        cold: orders.filter((o) => o.temperature === "cold").length,
+        hot: 0,
+        cold: 0,
       },
     },
     cart: null,
@@ -175,341 +114,163 @@ async function sceneFrame(page: Page): Promise<Frame> {
   return frame;
 }
 
-const snapshot = (frame: Frame) =>
-  frame.evaluate(() => window.__hotCupTest.snapshot());
+const T = Date.parse("2026-01-01T00:00:00Z");
 
-const rainCup = async (frame: Frame, id: string) =>
-  (await snapshot(frame)).rain.find((cup) => cup.id === id);
+const orders = (offset: number, count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    orderId: `o${offset + index + 1}`,
+    temperature: "hot" as const,
+    coolsAt: new Date(T).toISOString(),
+  })).reverse();
 
-// Deliver a new snapshot the way a reconnect does.
-const reconnect = (frame: Frame) =>
-  frame.evaluate(() => document.getElementById("reload")!.click());
-
-const LANDING = { intervals: [100], timeout: 10_000 };
-
-// Lab time: a fixed wall clock in the past, so the renderer's own reading
-// of the real clock (a cold order's deadline) never overlaps it.
-const T = Date.parse("2026-01-01T00:00:00.000Z");
-const labOrder = (
-  orderId: string,
-  temperature: "hot" | "cold",
-  coolsAt: number,
-): LabOrder => ({
-  orderId,
-  temperature,
-  coolsAt: new Date(coolsAt).toISOString(),
-});
-const lab = {
-  start: (frame: Frame) =>
-    frame.evaluate(() => window.__hotCupTest.lab.start()),
-  scene: (frame: Frame, orders: LabOrder[]) =>
-    frame.evaluate((o) => window.__hotCupTest.lab.scene(o), orders),
-  fall: (frame: Frame, wallMinusNow: number) =>
-    frame.evaluate((w) => window.__hotCupTest.lab.fall(w), wallMinusNow),
-  at: (frame: Frame, wall: number) =>
-    frame.evaluate((w) => window.__hotCupTest.lab.at(w), wall),
-  cups: (frame: Frame) => frame.evaluate(() => window.__hotCupTest.lab.cups()),
-  clock: (frame: Frame, wall: number) =>
-    frame.evaluate((w) => window.__hotCupTest.lab.clock(w), wall),
-};
-
-// One hot order with `coolsAt = T` that has landed well before T.
-async function landedHotCup(frame: Frame) {
-  await lab.start(frame);
-  await lab.scene(frame, []);
-  await lab.scene(frame, [labOrder("o", "hot", T)]);
-  await lab.fall(frame, T - 10_000);
-  expect(await lab.cups(frame)).toMatchObject([
-    { id: "o", state: "landed", steaming: true },
-  ]);
-}
-
-test("a landed cup stops steaming at coolsAt and leaves 900 ms later", async ({
-  page,
-}) => {
-  await installScene(page, []);
+test.beforeEach(async ({ page }) => {
+  await installScene(page);
   const frame = await openScene(page);
-  await landedHotCup(frame);
-
-  await lab.at(frame, T - 1);
-  expect(await lab.cups(frame)).toMatchObject([{ steaming: true }]);
-  await lab.at(frame, T);
-  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
-  await lab.at(frame, T + 899);
-  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
-  await lab.at(frame, T + 900);
-  expect(await lab.cups(frame)).toEqual([]);
+  await frame.evaluate((wall) => window.__hotCupTest.start(wall), T - 10_000);
 });
 
-test("a later cold snapshot keeps the known coolsAt", async ({ page }) => {
-  await installScene(page, []);
-  const frame = await openScene(page);
-  await landedHotCup(frame);
+const getFrame = (page: Page) =>
+  page.frameLocator("[data-testid=visualizer-iframe]");
+const run = async (page: Page, batches: LabOrder[][], resume = false) =>
+  getFrame(page)
+    .locator("body")
+    .evaluate(
+      (_, { batches, resume }) => {
+        const lab = window.__hotCupTest;
+        for (const orders of batches) lab.scene(orders);
+        if (resume) {
+          lab.tick(0);
+          lab.tick(600_000);
+        }
+        const start = resume ? 600_016 : 0;
+        for (let now = start; now <= start + 4992; now += 16) lab.tick(now);
+        lab.tick(start + 5000);
+        return lab.cups();
+      },
+      { batches, resume },
+    );
 
-  await lab.at(frame, T + 100);
-  await lab.scene(frame, [labOrder("o", "cold", T)]);
-  await lab.at(frame, T + 899);
-  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
-  await lab.at(frame, T + 900);
-  expect(await lab.cups(frame)).toEqual([]);
-});
-
-test("a tab that resumes after the linger removes the cup on its first frame", async ({
-  page,
-}) => {
-  await installScene(page, []);
-  const frame = await openScene(page);
-  await landedHotCup(frame);
-
-  await lab.at(frame, T + 60_000);
-  expect(await lab.cups(frame)).toEqual([]);
-});
-
-test("a cold order stays 900 ms after landing", async ({ page }) => {
-  await installScene(page, []);
-  const frame = await openScene(page);
-  await lab.start(frame);
-  await lab.scene(frame, []);
-  await lab.scene(frame, [labOrder("o", "cold", T - 60_000)]);
-  await lab.fall(frame, T - 10_000);
-  const [landed] = await lab.cups(frame);
-  expect(landed).toMatchObject({ id: "o", state: "landed", steaming: false });
-  const landedWall = landed!.landedWall!;
-
-  await lab.at(frame, landedWall + 899);
-  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
-  await lab.at(frame, landedWall + 900);
-  expect(await lab.cups(frame)).toEqual([]);
-});
-
-test("repeated cold snapshots do not extend the linger", async ({ page }) => {
-  await installScene(page, []);
-  const frame = await openScene(page);
-  await lab.start(frame);
-  await lab.clock(frame, T - 10_000);
-  await lab.scene(frame, []);
-  // The server's clock runs ahead: the order is cold, its coolsAt still
-  // ahead of this browser's clock.
-  const order = labOrder("o", "cold", T + 3_600_000);
-  await lab.scene(frame, [order]);
-  await lab.fall(frame, T - 10_000);
-  const [landed] = await lab.cups(frame);
-  const landedWall = landed!.landedWall!;
-
-  // Snapshots keep coming (other orders under load), each calling it cold.
-  for (let wall = landedWall + 100; wall < landedWall + 900; wall += 100) {
-    await lab.clock(frame, wall);
-    await lab.scene(frame, [order]);
-    await lab.at(frame, wall);
-  }
-  expect(await lab.cups(frame)).toMatchObject([{ id: "o", steaming: false }]);
-  await lab.clock(frame, landedWall + 900);
-  await lab.scene(frame, [order]);
-  await lab.at(frame, landedWall + 900);
-  expect(await lab.cups(frame)).toEqual([]);
-});
-
-test("a cold order with coolsAt ahead of the browser clock never steams", async ({
-  page,
-}) => {
-  await installScene(page, []);
-  const frame = await openScene(page);
-  const realNow = await frame.evaluate(() => Date.now());
-  await lab.start(frame);
-  await lab.scene(frame, []);
-  // The server's clock runs ahead: it calls the order cold already.
-  await lab.scene(frame, [labOrder("o", "cold", realNow + 3_600_000)]);
-  await lab.fall(frame, realNow);
-  expect(await lab.cups(frame)).toMatchObject([
-    { id: "o", state: "landed", steaming: false },
+test("a hot order lands on the first column and steams", async ({ page }) => {
+  expect(await run(page, [orders(0, 1)])).toMatchObject([
+    { orderId: "o1", column: 0, level: 0, state: "landed", steaming: true },
   ]);
 });
 
-test("a placed order's cup lands and keeps steaming while the order is hot", async ({
-  page,
-}) => {
-  const orders: SceneOrder[] = [];
-  await installScene(page, orders);
-  const frame = await openScene(page);
-
-  orders.unshift(sceneOrder("ord_hot", "hot", 5 * 60_000));
-  await reconnect(frame);
-  await expect
-    .poll(async () => (await rainCup(frame, "ord_hot"))?.state, LANDING)
-    .toBe("landed");
-  const landed = (await rainCup(frame, "ord_hot"))!;
-  expect(landed.steaming).toBe(true);
-
-  // Still on the floor long after the old 0.9 s despawn, steam moving.
-  await page.waitForTimeout(2_000);
-  const later = (await rainCup(frame, "ord_hot"))!;
-  expect(later.state).toBe("landed");
-  expect(later.steaming).toBe(true);
-  expect(later.position).toEqual(landed.position);
-  expect(later.puffY).not.toEqual(landed.puffY);
+test("only the top cup of a column steams", async ({ page }) => {
+  const cups = await run(page, [orders(0, 3)]);
+  expect(cups).toMatchObject([
+    { orderId: "o1", column: 0, level: 0, steaming: false },
+    { orderId: "o2", column: 0, level: 1, steaming: false },
+    { orderId: "o3", column: 0, level: 2, steaming: true },
+  ]);
 });
 
-test("a cup stops steaming and leaves at its coolsAt without a new event", async ({
-  page,
-}) => {
-  // The feed keeps calling the order hot, as a stream that stays quiet
-  // would; only the deadline the snapshot carried can end the steam.
-  const orders: SceneOrder[] = [];
-  await installScene(page, orders);
-  const frame = await openScene(page);
-
-  orders.unshift(sceneOrder("ord_cooling", "hot", 6_000));
-  await reconnect(frame);
-  await expect
-    .poll(async () => (await rainCup(frame, "ord_cooling"))?.state, LANDING)
-    .toBe("landed");
-  expect((await rainCup(frame, "ord_cooling"))!.steaming).toBe(true);
-
-  await expect
-    .poll(async () => (await snapshot(frame)).rain.length, { timeout: 8_000 })
-    .toBe(0);
+test("cups stay long after cooling", async ({ page }) => {
+  await run(page, [orders(0, 1)]);
+  const cups = await getFrame(page)
+    .locator("body")
+    .evaluate((_, wall) => {
+      window.__hotCupTest.tick(65_000, wall);
+      return window.__hotCupTest.cups();
+    }, T + 60_000);
+  expect(cups).toMatchObject([
+    { orderId: "o1", state: "landed", steaming: false },
+  ]);
 });
 
-test("a cold order's cup lands and leaves without steaming", async ({
-  page,
-}) => {
-  const orders: SceneOrder[] = [];
-  await installScene(page, orders);
-  const frame = await openScene(page);
-
-  orders.unshift(sceneOrder("ord_cold", "cold", -60_000, 10 * 60_000));
-  await reconnect(frame);
-  await expect
-    .poll(async () => (await rainCup(frame, "ord_cold"))?.state, LANDING)
-    .toBe("landed");
-  expect((await rainCup(frame, "ord_cold"))!.steaming).toBe(false);
-  await expect
-    .poll(async () => (await snapshot(frame)).rain.length, { timeout: 3_000 })
-    .toBe(0);
+test("a cold order lands without steam", async ({ page }) => {
+  const [order] = orders(0, 1);
+  expect(
+    await run(page, [
+      [
+        {
+          ...order!,
+          temperature: "cold",
+          coolsAt: new Date(T - 60_000).toISOString(),
+        },
+      ],
+    ]),
+  ).toMatchObject([{ orderId: "o1", state: "landed", steaming: false }]);
 });
 
-for (const width of [1440, 1024]) {
-  test(`landed cups take free floor spots in frame at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const orders: SceneOrder[] = [];
-    await installScene(page, orders);
-    const frame = await openScene(page);
-
-    // Newest first, as the BFF sends recentOrders: ord_0 is the newest.
-    const count = FLOOR_SPOTS + 2;
-    orders.unshift(
-      ...Array.from({ length: count }, (_, i) =>
-        sceneOrder(`ord_${i}`, "hot", 5 * 60_000, i * 1_000),
-      ),
-    );
-    await reconnect(frame);
-    await expect
-      .poll(
-        async () =>
-          (await snapshot(frame)).rain.filter((cup) => cup.state === "landed")
-            .length,
-        { intervals: [200], timeout: 15_000 },
-      )
-      .toBe(FLOOR_SPOTS);
-
-    const shot = await snapshot(frame);
-    // The oldest made room: the newest orders keep their cups.
-    expect(shot.rain.map((cup) => cup.id).sort()).toEqual(
-      Array.from({ length: FLOOR_SPOTS }, (_, i) => `ord_${i}`).sort(),
-    );
-    for (const cup of shot.rain) {
-      expect(cup.steaming).toBe(true);
-      // Steam included: the whole cup projects inside the canvas.
-      expect(cup.bounds.left).toBeGreaterThan(-1);
-      expect(cup.bounds.right).toBeLessThan(1);
-      expect(cup.bounds.bottom).toBeGreaterThan(-1);
-      expect(cup.bounds.top).toBeLessThan(1);
-    }
-    // No two cups share floor space.
-    for (const a of shot.rain) {
-      for (const b of shot.rain) {
-        if (a === b) continue;
-        const gap = Math.hypot(
-          a.position[0]! - b.position[0]!,
-          a.position[2]! - b.position[2]!,
-        );
-        expect(gap).toBeGreaterThan(0.19);
-      }
-    }
+test("the tenth cup starts a new column", async ({ page }) => {
+  const cups = await run(page, [orders(0, 10)]);
+  expect(cups[9]).toMatchObject({
+    orderId: "o10",
+    column: 1,
+    level: 0,
+    steaming: true,
   });
-}
+  expect(cups[8]).toMatchObject({ column: 0, level: 8, steaming: true });
+});
+
+test("the cap refuses the 2,001st cup and removes none", async ({ page }) => {
+  const [first] = await run(page, [orders(0, 10)]);
+  expect(first?.orderId).toBe("o1");
+  const cups = await getFrame(page)
+    .locator("body")
+    .evaluate(
+      (_, batches) => {
+        const lab = window.__hotCupTest;
+        for (const orders of batches) lab.scene(orders);
+        for (let now = 5016; now <= 45_000; now += 16) lab.tick(now);
+        return lab.cups();
+      },
+      Array.from({ length: 200 }, (_, index) => orders((index + 1) * 10, 10)),
+    );
+  expect(cups).toHaveLength(2000);
+  expect(cups[0]?.orderId).toBe(first?.orderId);
+  expect(cups[1999]?.orderId).toBe("o2000");
+});
+
+test("a backlog of 100 lands within five seconds", async ({ page }) => {
+  const cups = await run(
+    page,
+    Array.from({ length: 10 }, (_, index) => orders(index * 10, 10)),
+  );
+  expect(cups).toHaveLength(100);
+  expect(cups.every((cup) => cup.state === "landed")).toBe(true);
+});
+
+test("a resumed tab lands each cup in its own slot", async ({ page }) => {
+  const cups = await run(page, [orders(0, 10), orders(10, 2)], true);
+  expect(cups).toHaveLength(12);
+  expect(new Set(cups.map((cup) => `${cup.column}:${cup.level}`)).size).toBe(
+    12,
+  );
+  for (const cup of cups) {
+    expect(cup.state).toBe("landed");
+    expect(cup.position[1]).toBe(0.02 + cup.level * (0.38 * 0.4));
+  }
+});
+
+test("a cup is drawn in the scene", async ({ page }) => {
+  const cups = await run(page, [orders(0, 1)]);
+  expect(cups[0]?.state).toBe("landed");
+  expect(
+    await getFrame(page)
+      .locator("body")
+      .evaluate(() => window.__hotCupTest.meshCounts()),
+  ).toEqual([1, 1, 1, 1]);
+});
 
 const inspectionScript = `
-function ndcBounds(group) {
-  scene.updateMatrixWorld(true);
-  camera.updateMatrixWorld(true);
-  const points = [];
-  group.traverse(object => {
-    const vertices = object.geometry?.getAttribute('position');
-    if (!vertices) return;
-    for (let index = 0; index < vertices.count; index++) {
-      const vertex = new THREE.Vector3().fromBufferAttribute(vertices, index);
-      points.push(object.localToWorld(vertex).project(camera));
-    }
-  });
-  return {
-    left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)),
-    bottom: Math.min(...points.map(p => p.y)), top: Math.max(...points.map(p => p.y)),
-  };
-}
-const hotCupLab = (() => {
-  let group = null;
-  let rain = null;
-  let now = 0;
-  return {
-    start() {
-      group = new THREE.Group();
-      rain = createRainRenderer({ rainGroup: group });
-      now = 0;
-    },
-    scene(orders) { rain.handleScene({ recentOrders: orders }); },
-    // Tick every 100 ms until every cup has landed.
-    fall(wallMinusNow) {
-      for (let i = 0; i < 200; i++) {
-        rain.tick(now, now + wallMinusNow);
-        now += 100;
-        if (group.children.length > 0 &&
-            group.children.every(cup => cup.userData.state === 'landed')) return;
-      }
-    },
-    at(wall) {
-      rain.tick(now, wall);
-      now += 100;
-    },
-    clock(wall) { Date.now = () => wall; },
-    cups() {
-      return group.children.map(cup => ({
-        id: cup.userData.orderId,
-        state: cup.userData.state,
-        steaming: Boolean(cup.getObjectByName('steam')?.visible),
-        landedWall: cup.userData.landedWall ?? null,
-      }));
-    },
-  };
-})();
+let stackLab;
+let stackLabGroup;
+let stackLabWall;
 window.__hotCupTest = {
-  lab: hotCupLab,
-  snapshot() {
-    return {
-      rain: rainGroup.children.map(cup => {
-        const steam = cup.getObjectByName('steam');
-        return {
-          id: cup.userData.orderId,
-          state: cup.userData.state,
-          steaming: Boolean(steam?.visible),
-          puffY: steam ? steam.children.map(puff => puff.position.y) : [],
-          position: cup.getWorldPosition(new THREE.Vector3()).toArray(),
-          bounds: ndcBounds(cup),
-        };
-      }),
-    };
+  start(wall) {
+    stackLabWall = wall;
+    stackLabGroup = new THREE.Group();
+    scene.add(stackLabGroup);
+    stackLab = createStackRenderer({ stackGroup: stackLabGroup, maxCups: 2000 });
+    stackLab.handleScene({ recentOrders: [] });
+  },
+  scene(orders) { stackLab.handleScene({ recentOrders: orders }); },
+  tick(now, wall = stackLabWall) { stackLab.tick(now, wall); },
+  cups() { return stackLab.cups(); },
+  meshCounts() {
+    return stackLabGroup.children.filter(object => object.isInstancedMesh).map(mesh => mesh.count);
   },
 };
 `;
