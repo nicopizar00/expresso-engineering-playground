@@ -160,6 +160,10 @@ class ExecuteTests(unittest.TestCase):
         self.assertEqual(self.job["runs-on"], "ubuntu-latest")
         self.assertEqual(self.workflow["defaults"], {"run": {"shell": "bash"}})
 
+    def test_python_output_is_unbuffered_so_step_headers_keep_their_place(self) -> None:
+        # Buffered stdout lets Docker's stderr lines print before a step's header.
+        self.assertEqual(self.job["env"]["PYTHONUNBUFFERED"], "1")
+
     def test_checkout_and_python_setup(self) -> None:
         self.assertEqual(
             self.steps[0], {"uses": "actions/checkout@v4", "with": {"submodules": "recursive"}}

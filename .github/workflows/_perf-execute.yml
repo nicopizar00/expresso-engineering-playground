@@ -40,6 +40,9 @@ jobs:
     env:
       DISPATCH_DIR: tests/performance/k6/reports/dispatch
       SPEC: tests/performance/k6/reports/dispatch/spec.json
+      # On a pipe, buffered stdout lets Docker's stderr lines print before a
+      # step's header; unbuffered, the log keeps the order the lines were written.
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
         with:
