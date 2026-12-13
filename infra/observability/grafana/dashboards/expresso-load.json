@@ -215,7 +215,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "p95 latency: k6 vs BFF",
-      "description": "Rolling p95 latency for k6 HTTP, k6 browser, and BFF business requests. Job and run filters apply to k6. BFF latency covers all business requests in the same time window.",
+      "description": "Rolling p95 latency for k6 HTTP, k6 browser, and BFF business requests. Job and run filters apply to k6. BFF latency covers all business requests in the same time window. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
       "gridPos": {
         "x": 0,
         "y": 4,
@@ -254,7 +254,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!=\"/health\"}[$__rate_interval])))",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!~\"/health|/visualization/events\"}[$__rate_interval])))",
           "legendFormat": "BFF",
           "instant": false,
           "range": true,

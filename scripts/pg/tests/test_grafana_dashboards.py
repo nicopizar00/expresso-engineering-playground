@@ -61,6 +61,19 @@ class GrafanaDashboardTests(unittest.TestCase):
         for expr in values_for(self.dashboard("expresso-health"), "expr"):
             self.assertNotIn("k6_", expr)
 
+    def test_bff_latency_excludes_health_and_sse(self):
+        metric = "http_server_request_duration_seconds_bucket"
+        exclusion = 'http_route!~"/health|/visualization/events"'
+        for name, dashboard in self.dashboards.items():
+            for panel in dashboard["panels"]:
+                for expr in values_for(panel, "expr"):
+                    if metric in expr:
+                        with self.subTest(dashboard=name, panel=panel["title"]):
+                            selectors = re.findall(rf"{metric}\{{([^}}]+)\}}", expr)
+                            self.assertTrue(selectors)
+                            for selector in selectors:
+                                self.assertIn(exclusion, selector)
+
     def test_load_p95_is_in_milliseconds(self):
         load = self.dashboard("expresso-load")
         panels = [panel for panel in load["panels"] if panel["title"] == "p95 latency: k6 vs BFF"]
