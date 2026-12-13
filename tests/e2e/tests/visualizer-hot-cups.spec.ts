@@ -25,6 +25,26 @@ type LabOrder = {
   coolsAt: string;
 };
 
+type Point = [number, number, number];
+type CameraPose = {
+  position: Point;
+  target: Point;
+  distance: number;
+  tiltDeg: number;
+  fittedColumns: number;
+};
+type CameraLab = {
+  base: CameraPose;
+  pose: () => CameraPose;
+  fitPose: () => Promise<CameraPose>;
+  land: (count: number) => void;
+  resize: (aspect: number) => void;
+  update: (now: number) => void;
+  newestBounds: () => Point[];
+  newestTopOccluded: () => boolean;
+  drawCalls: () => number;
+};
+
 declare global {
   interface Window {
     __hotCupTest: {
@@ -32,6 +52,8 @@ declare global {
       scene: (orders: LabOrder[]) => void;
       tick: (now: number, wall?: number) => void;
       cups: () => LabCup[];
+      camera: (aspect: number) => CameraLab;
+      sceneCameraPose: () => CameraPose;
       meshCounts: () => number[];
       partMatrices: () => {
         name: string;
@@ -64,7 +86,7 @@ async function installScene(page: Page) {
       "",
     );
     let body = await readFile(path.join(publicDir, name), "utf8");
-    if (name === "scene.js") body += inspectionScript;
+    if (name === "scene.js") body += inspectionScript + cameraInspectionScript;
     return route.fulfill({
       body,
       contentType: name.endsWith(".html")
@@ -284,6 +306,143 @@ test("a stacked cup preserves each espresso part transform", async ({
   }
 });
 
+const cameraBody = (page: Page) => getFrame(page).locator("body");
+
+function expectInFrame(corners: Point[]) {
+  expect(corners).toHaveLength(8);
+  for (const [x, y, z] of corners) {
+    expect(x).toBeGreaterThanOrEqual(-1);
+    expect(x).toBeLessThanOrEqual(1);
+    expect(y).toBeGreaterThanOrEqual(-1);
+    expect(y).toBeLessThanOrEqual(1);
+    expect(z).toBeGreaterThanOrEqual(-1);
+    expect(z).toBeLessThanOrEqual(1);
+  }
+}
+
+test("the camera holds the art-direction view while the stack fits", async ({
+  page,
+}) => {
+  const poses = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(1.6);
+    lab.land(3);
+    lab.update(0);
+    lab.update(1000);
+    return [lab.pose(), window.__hotCupTest.sceneCameraPose()];
+  });
+  for (const { position, target } of poses) {
+    for (const [index, value] of [1.5, 0.8, 2.0].entries()) {
+      expect(Math.abs(position[index]! - value)).toBeLessThanOrEqual(1e-6);
+    }
+    for (const [index, value] of [0, 0.3, 0].entries()) {
+      expect(Math.abs(target[index]! - value)).toBeLessThanOrEqual(1e-6);
+    }
+  }
+});
+
+test("the camera rises and pulls back once the stack outgrows the view", async ({
+  page,
+}) => {
+  const { base, pose, bounds, occluded } = await cameraBody(page).evaluate(
+    () => {
+      const lab = window.__hotCupTest.camera(1.6);
+      lab.land(60);
+      lab.update(0);
+      lab.update(1000);
+      return {
+        base: lab.base,
+        pose: lab.pose(),
+        bounds: lab.newestBounds(),
+        occluded: lab.newestTopOccluded(),
+      };
+    },
+  );
+  expect(pose.position[1]).toBeGreaterThan(base.position[1]);
+  expect(pose.distance).toBeGreaterThan(base.distance);
+  expect(pose.tiltDeg).toBeGreaterThan(base.tiltDeg);
+  expect(pose.tiltDeg).toBeLessThanOrEqual(40);
+  expectInFrame(bounds);
+  expect(occluded).toBe(false);
+});
+
+test("the camera never moves closer", async ({ page }) => {
+  const { before, after } = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(1.6);
+    lab.land(60);
+    lab.update(0);
+    lab.update(1000);
+    const before = lab.pose().distance;
+    lab.resize(2);
+    return { before, after: lab.pose().distance };
+  });
+  expect(after).toBeGreaterThanOrEqual(before);
+});
+
+test("a narrow resize keeps the newest cup in frame", async ({ page }) => {
+  const { before, after, bounds } = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(1.6);
+    lab.land(200);
+    lab.update(0);
+    lab.update(1000);
+    const before = lab.pose().distance;
+    lab.resize(0.6);
+    return { before, after: lab.pose().distance, bounds: lab.newestBounds() };
+  });
+  expect(after).toBeGreaterThanOrEqual(before);
+  expectInFrame(bounds);
+});
+
+test("the camera stays inside the room at 2,000 cups", async ({ page }) => {
+  const { pose, bounds } = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(1.6);
+    lab.land(2000);
+    lab.update(0);
+    lab.update(1000);
+    return { pose: lab.pose(), bounds: lab.newestBounds() };
+  });
+  expect(Math.abs(pose.position[0])).toBeLessThanOrEqual(2.7);
+  expect(Math.abs(pose.position[2])).toBeLessThanOrEqual(2.7);
+  expect(pose.position[1]).toBeLessThanOrEqual(2.7);
+  expect(pose.position[1]).toBeGreaterThanOrEqual(0.3);
+  expect(pose.fittedColumns).toBeGreaterThanOrEqual(1);
+  expectInFrame(bounds);
+});
+
+test("the camera glides instead of cutting", async ({ page }) => {
+  const { start, firstFrame, target } = await cameraBody(page).evaluate(
+    async () => {
+      const lab = window.__hotCupTest.camera(1.6);
+      lab.land(3);
+      lab.update(0);
+      const start = lab.pose().position;
+      lab.land(60);
+      const target = (await lab.fitPose()).position;
+      lab.update(1000);
+      lab.update(1016);
+      return { start, firstFrame: lab.pose().position, target };
+    },
+  );
+  const distance = (a: Point, b: Point) =>
+    Math.hypot(...a.map((value, index) => value - b[index]!));
+  expect(distance(start, target)).toBeGreaterThan(0);
+  expect(distance(start, firstFrame)).toBeGreaterThan(0);
+  expect(distance(start, firstFrame)).toBeLessThan(
+    distance(start, target) * 0.2,
+  );
+});
+
+test("draw calls do not grow with the stack", async ({ page }) => {
+  const [small, large] = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(1.6);
+    lab.land(20);
+    const small = lab.drawCalls();
+    lab.land(2000);
+    return [small, lab.drawCalls()];
+  });
+  expect(small).toBeGreaterThan(0);
+  expect(large).toBe(small);
+});
+
 const inspectionScript = `
 import { ESPRESSO_PALETTE } from "./materials.js";
 import { buildEspressoGroup } from "./objects/espresso-cup.js";
@@ -321,5 +480,89 @@ window.__hotCupTest = {
       };
     });
   },
+};
+`;
+
+// Keep the existing cup tests runnable when the production camera is absent.
+const cameraInspectionScript = `
+import { landingY } from "./layout/stack-layout.js";
+
+window.__hotCupTest.sceneCameraPose = () => stackCamera.pose();
+window.__hotCupTest.camera = (aspect) => {
+  const labCamera = new THREE.PerspectiveCamera(camera.fov, aspect, camera.near, camera.far);
+  const base = { position: [1.5, 0.8, 2], target: [0, 0.3, 0] };
+  labCamera.position.set(...base.position);
+  labCamera.lookAt(...base.target);
+  const cameraRig = createStackCamera({ camera: labCamera });
+  const labScene = new THREE.Scene();
+  const group = new THREE.Group();
+  labScene.add(group);
+  const stack = createStackRenderer({ stackGroup: group });
+  stack.handleScene({ recentOrders: [] });
+  let count = 0;
+  let now = 0;
+
+  function slotBox(cup) {
+    const column = stack.columnBoxes()[cup.column];
+    const height = column.max[1] - landingY(stack.cups().findLast(other => other.column === cup.column).level);
+    const y = landingY(cup.level);
+    return new THREE.Box3(
+      new THREE.Vector3(column.min[0], y, column.min[2]),
+      new THREE.Vector3(column.max[0], y + height, column.max[2]),
+    );
+  }
+
+  return {
+    base: cameraRig.pose(),
+    pose: cameraRig.pose,
+    async fitPose() {
+      const { fitPose } = await import("./layout/stack-camera.js");
+      return fitPose(stack.columnBoxes(), labCamera.aspect, {
+        fovDeg: labCamera.fov, room: ROOM, margin: 0.3, maxTiltDeg: 40, base,
+      });
+    },
+    land(total) {
+      stack.handleScene({
+        recentOrders: Array.from({ length: total - count }, (_, index) => ({
+          orderId: String(total - index), temperature: "cold", coolsAt: "",
+        })),
+      });
+      count = total;
+      while (stack.cups().length < total || stack.cups().some(cup => cup.state !== "landed")) {
+        stack.tick(now, stackLabWall);
+        now += 160;
+        if (now > 400_000) throw new Error("The lab stack did not finish landing");
+      }
+    },
+    resize: (aspect) => cameraRig.resize(aspect, stack.columnBoxes()),
+    update: (now) => cameraRig.update(stack.columnBoxes(), now),
+    newestBounds() {
+      labCamera.updateMatrixWorld();
+      const { min, max } = slotBox(stack.cups().at(-1));
+      return [min.x, max.x].flatMap(x =>
+        [min.y, max.y].flatMap(y =>
+          [min.z, max.z].map(z => new THREE.Vector3(x, y, z).project(labCamera).toArray()),
+        ),
+      );
+    },
+    newestTopOccluded() {
+      const newest = stack.cups().at(-1);
+      const box = slotBox(newest);
+      const top = box.getCenter(new THREE.Vector3());
+      top.y = box.max.y;
+      const origin = labCamera.position;
+      const direction = top.clone().sub(origin);
+      const distance = direction.length();
+      const ray = new THREE.Ray(origin, direction.normalize());
+      return stack.cups().slice(0, -1).some(cup => {
+        const hit = ray.intersectBox(slotBox(cup), new THREE.Vector3());
+        return hit && origin.distanceTo(hit) < distance - 1e-6;
+      });
+    },
+    drawCalls() {
+      renderer.render(labScene, labCamera);
+      return renderer.info.render.calls;
+    },
+  };
 };
 `;

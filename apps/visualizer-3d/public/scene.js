@@ -14,6 +14,7 @@
 import * as THREE from "three";
 import { ROOM, buildRoom } from "./objects/room.js";
 import { initTransport } from "./transport.js";
+import { createStackCamera } from "./layout/stack-camera.js";
 import { createStackRenderer } from "./layout/stack-render.js";
 
 // DOM refs
@@ -31,11 +32,8 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   100,
 );
-// One fixed product-showcase view (docs/visualizer/art-direction.md): close
-// enough to read the PS1 polygon facets, high enough to see the saucer on the
-// floor. Set once here and never moved — the user cannot orbit, zoom, or pan.
-camera.position.set(1.5, 0.8, 2.0);
-camera.lookAt(0, 0.30, 0);
+// The stack camera starts at the art-direction view and pulls back as cups fill it.
+const stackCamera = createStackCamera({ camera });
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -69,7 +67,9 @@ const transport = initTransport({
 
 // One frame loop: advance the stack, then paint the whole scene.
 function frame() {
-  stackRenderer.tick(performance.now());
+  const now = performance.now();
+  stackRenderer.tick(now);
+  stackCamera.update(stackRenderer.columnBoxes(), now);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -102,6 +102,5 @@ requestAnimationFrame(frame);
 function onResize() {
   const { clientWidth, clientHeight } = stage;
   renderer.setSize(clientWidth, clientHeight);
-  camera.aspect = clientWidth / clientHeight;
-  camera.updateProjectionMatrix();
+  stackCamera.resize(clientWidth / clientHeight, stackRenderer.columnBoxes());
 }
