@@ -22,6 +22,8 @@ import { Product, ProductCategory, formatMoney } from "@/lib/api/expresso-api";
 import { useCart } from "@/components/cart/CartProvider";
 import { addToCartFailure } from "@/lib/api/add-to-cart-failure";
 
+import { ProductCupVisual } from "./ProductCupVisual";
+
 interface ProductCardProps {
   product: Product;
   onQuickView?: (product: Product) => void;
@@ -58,7 +60,6 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
   const [error, setError] = useState<string | null>(null);
 
   const category = categoryConfig[product.category];
-  const CategoryIcon = category.icon;
 
   async function handleAddToCart(e: React.MouseEvent) {
     e.stopPropagation();
@@ -87,46 +88,48 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
         borderColor: "var(--border)",
       }}
     >
-      {/* Product visual area */}
-      <button
-        type="button"
-        className="relative aspect-[4/3] flex items-center justify-center cursor-pointer overflow-hidden w-full"
-        style={{ backgroundColor: "var(--secondary)", border: 0, padding: 0 }}
-        onClick={() => onQuickView?.(product)}
-        aria-label={`View details for ${product.name}`}
+      <div
+        className="relative aspect-[4/3] flex items-center justify-center overflow-hidden"
+        style={{ backgroundColor: "var(--secondary)" }}
       >
-        {/* Category icon */}
-        <CategoryIcon
-          className="h-14 w-14 transition-transform duration-300 group-hover:scale-110"
-          style={{ color: category.color, opacity: 0.8 }}
-          aria-hidden="true"
+        <ProductCupVisual
+          category={product.category}
+          icon={category.icon}
+          color={category.color}
+          iconClassName="h-14 w-14 opacity-80 transition-transform duration-300 group-hover:scale-110"
         />
-
-        {/* Category badge */}
-        <span
-          className="absolute top-3 left-3 px-2 py-1 text-[10px] font-medium rounded-md uppercase tracking-wider"
-          style={{
-            backgroundColor: category.bgColor,
-            color: category.color,
-          }}
+        <button
+          type="button"
+          className="absolute inset-0 cursor-pointer border-0 bg-transparent p-0"
+          onClick={() => onQuickView?.(product)}
+          aria-label={`View details for ${product.name}`}
         >
-          {category.label}
-        </span>
+          {/* Category badge */}
+          <span
+            className="absolute top-3 left-3 px-2 py-1 text-[10px] font-medium rounded-md uppercase tracking-wider"
+            style={{
+              backgroundColor: category.bgColor,
+              color: category.color,
+            }}
+          >
+            {category.label}
+          </span>
 
-        {/* Quick view button - visible on hover */}
-        <span
-          className="absolute bottom-3 right-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium opacity-0 group-hover:opacity-100 transition-all duration-200"
-          style={{
-            backgroundColor: "rgba(0, 0, 0, 0.7)",
-            color: "var(--foreground)",
-            backdropFilter: "blur(4px)",
-          }}
-          aria-hidden="true"
-        >
-          <Eye className="h-3 w-3" />
-          <span>Quick View</span>
-        </span>
-      </button>
+          {/* Quick view button - visible on hover */}
+          <span
+            className="absolute bottom-3 right-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium opacity-0 group-hover:opacity-100 transition-all duration-200"
+            style={{
+              backgroundColor: "rgba(0, 0, 0, 0.7)",
+              color: "var(--foreground)",
+              backdropFilter: "blur(4px)",
+            }}
+            aria-hidden="true"
+          >
+            <Eye className="h-3 w-3" />
+            <span>Quick View</span>
+          </span>
+        </button>
+      </div>
 
       {/* Content */}
       <div className="p-4">

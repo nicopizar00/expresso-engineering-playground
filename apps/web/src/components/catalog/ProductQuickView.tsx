@@ -16,6 +16,8 @@ import { useCart } from "@/components/cart/CartProvider";
 import { addToCartFailure } from "@/lib/api/add-to-cart-failure";
 import { useDialogA11y } from "@/lib/hooks/useDialogA11y";
 
+import { ProductCupVisual } from "./ProductCupVisual";
+
 interface ProductQuickViewProps {
   product: Product;
   onClose: () => void;
@@ -44,7 +46,6 @@ export function ProductQuickView({ product, onClose }: ProductQuickViewProps) {
   useDialogA11y({ open: true, onClose, containerRef: modalRef });
 
   const category = categoryConfig[product.category];
-  const CategoryIcon = category.icon;
 
   async function handleAddToCart() {
     if (isAdding) return;
@@ -105,15 +106,15 @@ export function ProductQuickView({ product, onClose }: ProductQuickViewProps) {
           <X className="h-4 w-4" />
         </button>
 
-        {/* Product image placeholder */}
         <div
           className="relative w-full aspect-video flex items-center justify-center"
           style={{ backgroundColor: "var(--secondary)" }}
         >
-          <CategoryIcon
-            className="h-20 w-20"
-            style={{ color: category.color }}
-            aria-hidden="true"
+          <ProductCupVisual
+            category={product.category}
+            icon={category.icon}
+            color={category.color}
+            iconClassName="h-20 w-20"
           />
 
           {/* Category badge */}
