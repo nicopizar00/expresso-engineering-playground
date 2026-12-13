@@ -257,9 +257,11 @@ earlier run. Steps run non-interactively: no Docker prompt and no offer to
 delete consumed data. The workflow stops at the first failed step. A writer whose
 load writes fewer rows than its first reader reads gets a plan warning (an
 unsized writer only), and the reader repeats rows. Under GitHub Actions
-(`GITHUB_ACTIONS=true`), each step that runs prints its output inside a
-collapsible log group titled `Punch step <n>/<total>: <job> [<load>]`; a step
-the workflow never reached gets no group.
+(`GITHUB_ACTIONS=true`), a failed step also prints an error annotation titled
+`Punch step <n>/<total>: <job>`, so the run page names the step; its message is
+the failure reason, then any k6 thresholds that failed. Step output stays
+ungrouped, because GitHub collapses every log group and would hide the k6
+output.
 
 `tests/performance/k6/reports/workflow/` holds the workflow's evidence record,
 `workflow.json` (each step's plan, status, exit code, rows written, sizing, k6

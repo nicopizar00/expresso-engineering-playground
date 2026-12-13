@@ -780,7 +780,19 @@ class RunTests(unittest.TestCase):
         )
 
     @patch("pg.perf_workflow.execute_k6")
-    def test_each_step_that_runs_is_a_github_actions_log_group(self, execute) -> None:
+    def test_step_output_stays_expanded_in_the_github_actions_log(self, execute) -> None:
+        # GitHub always renders a log group collapsed, which hides the k6 output.
+        execute.side_effect = [
+            (0, _result("http-cart", True, {"carts": 3})),
+            (0, _result("http-orders", True)),
+        ]
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            self.assertEqual(run_workflow(plan("http-cart", "http-orders"), self.reports), 0)
+        self.assertNotIn("::group::", sys.stdout.getvalue())
+        self.assertNotIn("::endgroup::", sys.stdout.getvalue())
+
+    @patch("pg.perf_workflow.execute_k6")
+    def test_a_failed_step_is_a_github_actions_error_annotation(self, execute) -> None:
         execute.side_effect = [
             (0, _result("http-cart", True, {"carts": 3})),
             (99, _result("http-orders", False, {"orders": 0})),
@@ -790,43 +802,34 @@ class RunTests(unittest.TestCase):
             self.assertEqual(run_workflow(workflow, self.reports), 99)
 
         output = sys.stdout.getvalue()
-        first = f"::group::Punch step 1/3: http-cart [{workflow.steps[0].label()}]"
-        second = f"::group::Punch step 2/3: http-orders [{workflow.steps[1].label()}]"
-        self.assertEqual(output.count("::group::"), 2)
-        self.assertEqual(output.count("::endgroup::"), 2)
-        self.assertNotIn("http-orders-status [", output)
+        annotation = (
+            "::error title=Punch step 2/3%3A http-orders::Docker Compose exited with code 99\n"
+        )
+        self.assertEqual(output.count("::error"), 1)
         positions = [
-            output.index(first),
-            output.index("Workflow step 1/3: http-cart"),
-            output.index("::endgroup::"),
-            output.index(second),
             output.index("Workflow step 2/3: http-orders"),
-            output.rindex("::endgroup::"),
+            output.index(annotation),
             output.index("Workflow failed at step 2 http-orders."),
         ]
         self.assertEqual(positions, sorted(positions))
 
     @patch("pg.perf_workflow.execute_k6")
-    def test_a_step_that_raises_still_closes_its_log_group(self, execute) -> None:
-        execute.side_effect = RuntimeError("docker vanished")
+    def test_a_step_whose_job_could_not_be_prepared_is_annotated(self, execute) -> None:
+        execute.return_value = (1, None)
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
-            with self.assertRaises(RuntimeError):
-                run_workflow(plan("http-cart", "http-orders"), self.reports)
-        output = sys.stdout.getvalue()
-        self.assertEqual(output.count("::group::"), 1)
-        self.assertEqual(output.count("::endgroup::"), 1)
+            self.assertEqual(run_workflow(plan("http-cart"), self.reports), 1)
+        self.assertIn(
+            "::error title=Punch step 1/1%3A http-cart::could not prepare the job\n",
+            sys.stdout.getvalue(),
+        )
 
     @patch("pg.perf_workflow.execute_k6")
-    def test_log_groups_stay_out_of_a_local_terminal(self, execute) -> None:
-        execute.side_effect = [
-            (0, _result("http-cart", True, {"carts": 3})),
-            (0, _result("http-orders", True)),
-        ]
+    def test_step_annotations_stay_out_of_a_local_terminal(self, execute) -> None:
+        execute.side_effect = [(99, _result("http-cart", False, {"carts": 0}))]
         with patch.dict(os.environ):
             os.environ.pop("GITHUB_ACTIONS", None)
-            self.assertEqual(run_workflow(plan("http-cart", "http-orders"), self.reports), 0)
-        self.assertNotIn("::group::", sys.stdout.getvalue())
-        self.assertNotIn("::endgroup::", sys.stdout.getvalue())
+            self.assertEqual(run_workflow(plan("http-cart", "http-orders"), self.reports), 99)
+        self.assertNotIn("::error", sys.stdout.getvalue())
 
     def summary_writer(self, workflow, summaries: dict):
         """Point each step's k6 summary at a temp file the fake k6 run writes."""
@@ -869,8 +872,14 @@ class RunTests(unittest.TestCase):
             },
         )
 
-        self.assertEqual(run_workflow(workflow, self.reports), 99)
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            self.assertEqual(run_workflow(workflow, self.reports), 99)
 
+        self.assertIn(
+            "::error title=Punch step 1/1%3A http-purchase::Docker Compose exited with code 99; "
+            "thresholds failed: http_req_duration p(95)<1000\n",
+            sys.stdout.getvalue(),
+        )
         [step] = self.evidence()["steps"]
         self.assertEqual(step["thresholds"][0]["expression"], "p(95)<1000")
         self.assertTrue(step["summary"].endswith("step-1-http-purchase/http-purchase-summary.json"))
