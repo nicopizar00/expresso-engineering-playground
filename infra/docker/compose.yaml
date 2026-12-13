@@ -222,7 +222,7 @@ services:
       - ../observability/loki.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
     ports:
-      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+      - "127.0.0.1:${LOKI_PORT:-3101}:3100"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/ready"]
       interval: 5s

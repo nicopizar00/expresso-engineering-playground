@@ -130,6 +130,9 @@ class ComposeContractTests(unittest.TestCase):
                 for line in ports[1].splitlines():
                     self.assertRegex(line, r"""^      -\s+["']?127\.0\.0\.1:""")
 
+    def test_loki_host_port_default_avoids_playwright_port(self):
+        self.assertIn('      - "127.0.0.1:${LOKI_PORT:-3101}:3100"', self.services["loki"])
+
     def test_grafana_healthcheck_uses_sub_path(self):
         block = "\n".join(self.services["grafana"])
         self.assertRegex(block, r"(?m)^    healthcheck:\n      test:.*?/grafana/api/health")
