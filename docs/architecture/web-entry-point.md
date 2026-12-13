@@ -32,7 +32,7 @@ The web server is the browser-facing boundary for `/api/bff` and `/viz` assets. 
 
 The visualizer remains mounted beside the selected section. The homepage iframe loads `/viz/index.html?embed=1`; the embed flag hides the visualizer HUD while leaving its scene behavior active. The path keeps relative scripts and styles under `/viz/`, where the web rewrite can serve them. The Open Standalone link uses the configured standalone URL when present and otherwise opens the iframe URL.
 
-The web app and iframe share the browser origin. The parent sends the current cart selection or just-placed order to the iframe with `postMessage`, using the page origin as the target. The iframe accepts selection messages only from its parent window and the same origin, then sends a same-origin ready message so the parent can resend the current selection if initial message delivery raced iframe startup. The standalone visualizer has no parent and receives no selection message.
+The web app and scene iframe share the browser origin. While loading, the parent sends `expresso:visualizer-ping` every 500 ms. The scene posts `expresso:visualizer-ready` at boot and answers each valid ping with the same message. Each side checks the origin and expected source window. The parent shows **Ready** after a valid reply. [Web embed](../../apps/web/src/components/visualizer/VisualizerEmbed.tsx) · [Scene bridge](../../apps/visualizer-3d/public/scene.js)
 
 ## API base selection and rewrites
 

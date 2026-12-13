@@ -1,4 +1,4 @@
-# Next Steps
+# Next steps
 
 Open threads of work. Each file is self-contained: a future session can read
 one and pick up the thread. Source anchors are `TODO(next-steps/<topic>)`
@@ -10,18 +10,17 @@ git grep -n "TODO(next-steps/"
 
 ## Open threads (priority order)
 
-1. **[Expresso Order Counter](expresso-order-counter.md)** — evolve the
+1. **[Expresso Order Counter](expresso-order-counter.md)**. evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.
-2. **[Order Temperature](order-temperature.md)** — hot/cold shipped in BFF,
-   web, smoke, k6, and the scene (a placed order's cup steams on the floor
-   until it cools); remaining: an `http-orders-status-browser` k6 scenario.
-3. **[Login and Order Ownership](login.md)** — core shipped 2026-10-05;
+2. **[Order Temperature](order-temperature.md)**. Open follow-up for an
+   `http-orders-status-browser` k6 scenario.
+3. **[Login and Order Ownership](login.md)**. core shipped 2026-10-05;
    remaining: rate limiting, CSRF token, profile edit / password reset,
    session sweep, authenticated k6 scenarios.
-4. **[Hot Coffee Banner](hot-status.md)** — polled banner shipped 2026-10-05;
+4. **[Hot Coffee Banner](hot-status.md)**. polled banner shipped 2026-10-05;
    SSE push is a follow-up.
-5. **[Observability follow-ups](observability-grafana.md)** — Loki, BFF
+5. **[Observability follow-ups](observability-grafana.md)**. Loki, BFF
    metrics reader, alert rules.
 6. **[Running Punch jobs and workflows on Expresso](perf-run-ux.md)**: single
    jobs and Punch workflows run locally and from the `perf-job` and
@@ -38,6 +37,10 @@ git grep -n "TODO(next-steps/"
    watchdog with the Phase 3 contract work, and removing the stream route
    once Next.js fixes its rewrite proxy.
 
+10. **[Catalog cup and order stack](catalog-cup-and-order-stack.md)** records
+    the catalog showcase and placed-order scene, with open follow-ups for
+    narrow camera framing and low-frame-rate spawn throughput.
+
 ## Done
 
 | Iteration                                    | Record                                                                           |
@@ -47,7 +50,7 @@ git grep -n "TODO(next-steps/"
 | Visualizer simplification (2026-12-10)       | [visualizer-simplification.md](visualizer-simplification.md)                     |
 | Load profiles (2026-12-09)                   | [load-profiles.md](load-profiles.md)                                             |
 | UAT remediation R1 to R16 (2026-12-06)       | [uat-remediation.md](uat-remediation.md)                                         |
-| PS1 Espresso Cup, fixed camera (2026-10-10)  | [ps1-espresso-cup.md](ps1-espresso-cup.md)                                       |
+| PS1 Espresso Cup (2026-10-10)                | [ps1-espresso-cup.md](ps1-espresso-cup.md)                                       |
 | Sizing time-based targets (2026-10-09)       | [sizing-duration-targets.md](sizing-duration-targets.md)                         |
 | Simplify orders (2026-10-05)                 | [simplify-orders.md](simplify-orders.md)                                         |
 | Geometry DB params (`AssetConfig`)           | [geometry-db-params.md](geometry-db-params.md)                                   |

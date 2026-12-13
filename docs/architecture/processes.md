@@ -53,7 +53,7 @@ After success, the browser refreshes the cart and changes to the orders section.
 
 ## Visualization snapshot and live updates
 
-The visualizer renders a full semantic snapshot. It receives an initial snapshot immediately, then full replacement snapshots after domain changes. SSE is primary; polling supplies both recovery and a fallback when streaming is unavailable.
+The visualizer reads full semantic snapshots. It receives an initial snapshot immediately, then full replacement snapshots after domain changes. SSE is primary; polling supplies both recovery and a fallback when streaming is unavailable.
 
 ```mermaid
 sequenceDiagram
@@ -65,20 +65,20 @@ sequenceDiagram
   Frame->>BFF: GET visualization/events (EventSource)
   BFF-->>Frame: Immediate full snapshot
   Frame-->>Web: visualizer-ready
-  Web->>Frame: Current cart-derived selection via postMessage
-  Web->>Frame: Placed order ID via postMessage (once per order)
+  Web->>Frame: visualizer-ping while loading
+  Frame-->>Web: visualizer-ready in response
   Domain->>BFF: Catalog, cart, or order change
   BFF->>BFF: Coalesce changes for 50 ms
   BFF-->>Frame: Full visualization snapshot over SSE
-  Frame->>Frame: Render semantic scene
+  Frame->>Frame: Add newly observed placed orders to the stack
   Note over Frame,BFF: On stream error, poll every 2 s and retry SSE after 5 s
 ```
 
-The snapshot combines catalog products, recent orders, and aggregate counts. Cart state is not included because this stream has no request session context. Catalog and order reads are independent: if one source fails, the other can still populate the snapshot. The Web app derives the foreground selection from its own cart state and sends it to the iframe; the scene shows one still cup for it. When Place Order succeeds, the Web app empties its cached cart if it is still the submitted cart, so the cup leaves without waiting for the cart refetch. Both sides check the same origin and expected window source. While the embed loads, the Web app pings the iframe every 500 ms; the scene answers with a ready message, which it also posts once at boot, and the Web app then shows the Ready badge and replays the selection. The selection is state and is replayed on every ready message. Every falling cup, the visitor's own included, comes from a snapshot. A snapshot can leave an order out, because it lists only the ten newest orders after a 50 ms coalescing window. A standalone visualizer has no parent window and therefore no foreground hero.
+The stream combines catalog products, recent orders, and aggregate counts. Its snapshots carry no cart state because the stream has no request session context. Catalog and order reads are independent, so either source can still populate the snapshot if the other fails. Every falling cup comes from a snapshot, including the visitor's own order. See [stack limits](../next-steps/catalog-cup-and-order-stack.md#known-limits) and the [embed handshake](web-entry-point.md#workspace-routing).
 
-Rapid domain changes collapse into one snapshot after 50 ms. The client renders each valid SSE snapshot as a complete scene. If EventSource is unavailable it polls every two seconds. On stream error it closes the stream, starts polling immediately, and retries SSE after five seconds; a successful stream open stops polling. Malformed stream data triggers a snapshot fetch. A poll that is still in flight when a stream snapshot arrives is dropped. If the first fetch fails, the stage stays empty and the status reads `offline`; later fetch failures keep the current scene and show an error status. Hidden tabs pause transport and reconnect when visible. An embed whose scene does not answer within twelve seconds exposes a retry state instead of spinning indefinitely.
+Rapid domain changes collapse into one snapshot after 50 ms. The stack renderer reads placed-order identities from each valid SSE snapshot. If EventSource is unavailable it polls every two seconds. On stream error it closes the stream, starts polling immediately, and retries SSE after five seconds; a successful stream open stops polling. Malformed stream data triggers a snapshot fetch. A poll that is still in flight when a stream snapshot arrives is dropped. If the first fetch fails, the stage stays empty and the status reads `offline`; later fetch failures keep the current scene and show an error status. Hidden tabs pause transport and reconnect when visible. An embed whose scene does not answer within twelve seconds exposes a retry state instead of spinning indefinitely.
 
-Selection messages do not travel through the BFF and do not mutate the domain snapshot. Direct database edits emit no domain event. Catalog and order edits also bypass the BFF caches, so subsequent snapshots and browser reloads still return cached values until the BFF restarts. Asset refresh reloads asset caches without emitting an event; a later snapshot can expose those refreshed assets.
+Direct database edits emit no domain event. Catalog and order edits also bypass the BFF caches, so subsequent snapshots and browser reloads still return cached values until the BFF restarts. Asset refresh reloads asset caches without emitting an event; a later snapshot can expose those refreshed assets.
 
 ## Performance job execution
 

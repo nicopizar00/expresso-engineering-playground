@@ -557,3 +557,31 @@ This specification is complete only when:
 - surfaces share the port-3002 renderer and synchronize semantic BFF revision
   without requiring camera or frame-perfect equality; and
 - the real-stack certification passes without mocks.
+
+## Amendment (2026-12-13)
+
+The room displays placed orders on both surfaces. The
+[catalog cup and order stack design](../superpowers/specs/2026-12-13-catalog-cup-and-order-stack-design.md)
+governs the showcase and stack.
+
+- **CUP-003.** The `expresso:visualizer-selection` message, its payload,
+  delivery, replay, and selection-driven rendering criteria are retired.
+  The same-origin ping and ready handshake still applies.
+- **CUP-005.** The foreground hero requirements and acceptance criteria
+  are retired in full. Cart interactions add no cup to the room.
+- **CUP-006.** The stack supersedes the seven floor spots, ten pending
+  animations, oldest-first eviction and dropping, 0.9 s linger, and the
+  corresponding cooling and burst acceptance criteria. Cups MUST fall into
+  columns of nine, with a page-session cap of 2,000 reserved slots including
+  queued cups. Each newly observed eligible order MUST receive one slot
+  until the cap is reached. Later orders add no cup. Landed cups MUST
+  remain for the life of the page, including after cooling and at the cap.
+  Steam MUST be limited to the top cup of each column while its order is
+  hot according to the browser clock. The baseline and order identity
+  deduplication rules still apply.
+
+These changes also supersede statements elsewhere in this spec that assign
+a foreground cup to a cart selection, require selection identity in scene
+synchronization or diagnostics, or describe expiring or evicting placed-order
+cups. See the [stack renderer](../../apps/visualizer-3d/public/layout/stack-render.js)
+and [runtime limits](../next-steps/catalog-cup-and-order-stack.md#known-limits).

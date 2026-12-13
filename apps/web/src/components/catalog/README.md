@@ -1,16 +1,15 @@
-# `components/catalog`
+# Catalog components
 
-Catalog presentation components integrated into the web storefront.
+`ProductCatalogGrid` renders the storefront catalog. `ProductCard` and
+`ProductQuickView` present products and use shared cart state for add-to-cart.
 
-Current components:
+[ProductCupVisual](ProductCupVisual.tsx) embeds `/viz/product.html` for drinks
+in both the card and quick view. Other categories display their icons. The
+drink icon stays visible until a same-origin ready reply from that iframe.
+After 12 seconds without a reply, the icon stays and the iframe is removed.
+The card's quick-view button sits over the visual, and the iframe accepts
+no pointer input. [Card](ProductCard.tsx) · [Quick view](ProductQuickView.tsx) ·
+[Bridge timing](../../lib/visualizer/bridge.ts)
 
-- `ProductCatalogGrid` — renders the catalog page content.
-- `ProductCard` and `ProductQuickView` — present products and dispatch
-  add-to-cart through shared cart state.
-
-Rules:
-
-- No `fetch` calls inside these components; the API client and cart hook own
-  network behavior.
-- Use the canonical contract shapes through existing frontend boundaries;
-  do not redeclare BFF responses in visual components.
+The API client and cart hook own network requests. Use the canonical BFF
+contract types through those boundaries.

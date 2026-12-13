@@ -104,7 +104,7 @@ Classic Espresso cup record in
 
 New domain assets: add a `docs/next-steps/<topic>.md`, then follow the
 `buildEspressoGroup` + `ESPRESSO_CFG` pattern in `objects/espresso-cup.js`
-and dispatch from `layout/render.js`.
+and wire placed-order assets into `apps/visualizer-3d/public/layout/stack-render.js`.
 
 ## Performance engineering
 
