@@ -7,13 +7,11 @@
 //   • objects/room.js       — room and floor grid
 //   • objects/espresso-cup.js — Classic Espresso (ESPRESSO_CFG dev entry)
 //   • objects/disposal.js   — clearGroup (canvas-texture-aware)
-//   • layout/render.js      — postMessage-driven selection hero
 //   • layout/rain-render.js — placed-order falling-cup rain (CUP-006)
 //   • transport.js          — SSE primary + polling fallback
 
 import * as THREE from "three";
 import { ROOM, buildRoom } from "./objects/room.js";
-import { createRenderer } from "./layout/render.js";
 import { initTransport } from "./transport.js";
 import { createRainRenderer } from "./layout/rain-render.js";
 
@@ -50,14 +48,7 @@ scene.add(keyLight);
 
 buildRoom(scene, ROOM);
 
-// All data-driven objects live here so SSE rebuilds can clear/replace cleanly.
-const dataGroup = new THREE.Group();
-scene.add(dataGroup);
-
-const { renderScene, setSelection } = createRenderer({ dataGroup });
-
-// Placed-order rain: its own group, fed by the same domain-state snapshot
-// (no second transport) and advanced by the frame loop below.
+// The order renderer uses the scene transport and advances in the frame loop.
 const rainGroup = new THREE.Group();
 scene.add(rainGroup);
 const rainRenderer = createRainRenderer({ rainGroup });
@@ -66,12 +57,10 @@ const rainRenderer = createRainRenderer({ rainGroup });
 // so the rain baseline waits for the first real snapshot.
 const transport = initTransport({
   onScene(sceneData) {
-    renderScene(sceneData);
     try {
       rainRenderer.handleScene(sceneData);
     } catch {
-      // Rain is decorative; a failure here must never degrade the
-      // domain-state path that `renderScene` already completed above.
+      // Keep the transport running if rendering a snapshot fails.
     }
   },
   statusEl,
@@ -88,21 +77,12 @@ reloadBtn.addEventListener("click", () => transport.connect());
 window.addEventListener("resize", onResize);
 onResize();
 
-// Selection bridge — the Web App (parent window, same-origin through the
-// /viz proxy) posts two messages in:
-//   • expresso:visualizer-selection — the cup in the visitor's cart, or
-//     null; state, replayed on every ready; the only source of the
-//     foreground hero (see layout/render.js).
-//   • expresso:visualizer-ping — asked while the embed is loading; answered
-//     with expresso:visualizer-ready, which the scene also posts once at
-//     boot (a parent that hydrates after this iframe loaded misses that).
-// Standalone (no parent window) never receives any and stays hero-less.
+// The same-origin embed pings while loading to recover a ready message
+// sent before the parent hydrated.
 window.addEventListener("message", (event) => {
   if (window.parent === window || event.source !== window.parent ||
       event.origin !== window.location.origin) return;
-  if (event.data?.type === "expresso:visualizer-selection") {
-    setSelection(event.data.selection);
-  } else if (event.data?.type === "expresso:visualizer-ping") {
+  if (event.data?.type === "expresso:visualizer-ping") {
     window.parent.postMessage({ type: "expresso:visualizer-ready" }, window.location.origin);
   }
 });

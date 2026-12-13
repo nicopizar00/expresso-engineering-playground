@@ -1,51 +1,18 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import useSWR from "swr";
 import { ExternalLink, RefreshCw, XCircle, Layers } from "lucide-react";
-import { useCart } from "../cart/CartProvider";
-import { expressoApi, Product, ProductsResponse } from "@/lib/api/expresso-api";
 import {
+  EMBED_PING_INTERVAL_MS,
+  EMBED_READY_TIMEOUT_MS,
   PING_MESSAGE,
-  SELECTION_MESSAGE,
   isReadyMessage,
 } from "@/lib/visualizer/bridge";
 
 const EMBED_PATH = "/viz/index.html";
 const STANDALONE_URL = process.env.NEXT_PUBLIC_VISUALIZER_URL || "";
-// Same SWR key page.tsx uses for its own catalog fetch — dedupes instead of
-// firing a second /products request.
-const PRODUCTS_SWR_KEY = "products";
-// How often a loading embed asks the scene whether it is running.
-const PING_INTERVAL_MS = 500;
 
 type IframeStatus = "loading" | "loaded" | "error" | "not-configured";
-
-// Minimal product shape the visualizer needs to build the hero mesh.
-// Mirrors the fields VisualizationService.productStatus/toSceneProduct
-// compute server-side for the SSE feed — recomputed here so the Web App's
-// selection signal doesn't have to wait for that feed to resolve the same
-// product.
-interface SelectionProduct {
-  productId: string;
-  name: string;
-  category: string;
-  status: "ok" | "warn" | "error";
-}
-
-export interface VisualizerSelection {
-  productId: string;
-  product?: SelectionProduct;
-}
-
-function toSelectionProduct(product: Product): SelectionProduct {
-  return {
-    productId: product.productId,
-    name: product.name,
-    category: product.category,
-    status: "ok",
-  };
-}
 
 interface VisualizerEmbedProps {
   /** When true, appends ?embed=1 so the visualizer hides its HUD. */
@@ -91,49 +58,6 @@ export function VisualizerEmbed({
   const [retryCount, setRetryCount] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  // Selection: derived from the cart (CUP-001 makes "cart occupied" and
-  // "selected" the same fact — no separate click-tracked state to drift
-  // out of sync with it), sent into the iframe via postMessage rather than
-  // a BFF endpoint. Place Order empties the cart, so the cup leaves then.
-  const { cart } = useCart();
-  const { data: productsData } = useSWR<ProductsResponse, Error>(
-    PRODUCTS_SWR_KEY,
-    () => expressoApi.getProducts(),
-    { revalidateOnFocus: false },
-  );
-  const [selection, setSelection] = useState<VisualizerSelection | null>(null);
-
-  useEffect(() => {
-    const item = cart?.items[0];
-    if (item) {
-      const product = productsData?.items.find(
-        (p) => p.productId === item.productId,
-      );
-      const resolved: SelectionProduct = product
-        ? toSelectionProduct(product)
-        : {
-            productId: item.productId,
-            name: item.name,
-            category: "drink",
-            status: "ok",
-          };
-      setSelection({ productId: resolved.productId, product: resolved });
-      return;
-    }
-    setSelection(null);
-  }, [cart, productsData]);
-
-  // The selection is state: it is replayed on every ready.
-  const sendSelection = useCallback(() => {
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: SELECTION_MESSAGE, selection },
-      window.location.origin,
-    );
-  }, [selection]);
-
-  // Resend whenever the selection changes. The scene's ready message, its
-  // boot post or its answer to a ping, marks the embed Ready and replays the
-  // selection.
   useEffect(() => {
     function handleReady(event: MessageEvent) {
       if (
@@ -144,13 +68,11 @@ export function VisualizerEmbed({
         )
       ) {
         setIframeStatus("loaded");
-        sendSelection();
       }
     }
     window.addEventListener("message", handleReady);
-    sendSelection();
     return () => window.removeEventListener("message", handleReady);
-  }, [sendSelection]);
+  }, []);
 
   // The scene posts ready once at boot, which a page that hydrates after the
   // iframe loaded never hears; asking until it answers covers that, and the
@@ -163,7 +85,7 @@ export function VisualizerEmbed({
         window.location.origin,
       );
     ping();
-    const interval = setInterval(ping, PING_INTERVAL_MS);
+    const interval = setInterval(ping, EMBED_PING_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [iframeStatus, retryCount]);
 
@@ -180,7 +102,7 @@ export function VisualizerEmbed({
     if (iframeStatus !== "loading") return;
     const timeout = setTimeout(() => {
       setIframeStatus((current) => (current === "loading" ? "error" : current));
-    }, 12_000);
+    }, EMBED_READY_TIMEOUT_MS);
     return () => clearTimeout(timeout);
   }, [iframeStatus, retryCount]);
 

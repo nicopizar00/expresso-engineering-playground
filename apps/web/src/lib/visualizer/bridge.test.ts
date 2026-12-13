@@ -1,11 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  PING_MESSAGE,
-  READY_MESSAGE,
-  SELECTION_MESSAGE,
-  isReadyMessage,
-} from "./bridge";
+import { PING_MESSAGE, READY_MESSAGE, isReadyMessage } from "./bridge";
 
 const origin = "http://localhost:3000";
 // Any distinct object stands in for the iframe's window.
@@ -89,7 +84,7 @@ describe("message names", () => {
       namesAt(
         /event\.data\?\.type === ["'`](expresso:visualizer-[a-z-]+)["'`]/g,
       ),
-    ).toEqual([PING_MESSAGE, SELECTION_MESSAGE].sort());
+    ).toEqual([PING_MESSAGE]);
   });
 
   it("match the message the scene sends", () => {

@@ -2,8 +2,7 @@ import { expect, test, type Frame } from "@playwright/test";
 import { StorefrontPage } from "../pages/StorefrontPage";
 
 // One scene, two surfaces: the embed in the web app and the standalone page
-// on port 3002. For the same snapshots both must render the same scene; the
-// hero cup, which CUP-005 gives to the embed only, is the one exception.
+// on port 3002. For the same snapshots both must render the same scene.
 //
 // Exercises the REAL stack, no route mocking: the scene files come from
 // nginx (directly on 3002, through the web app's /viz rewrite for the embed)
@@ -23,7 +22,7 @@ import { StorefrontPage } from "../pages/StorefrontPage";
 const VIZ_URL = process.env.E2E_VIZ_URL ?? "http://localhost:3002";
 
 type Cup = { orderId: string; state: string; spot: number; steaming: boolean };
-type SurfaceScene = { status: string; heroes: number; cups: Cup[] };
+type SurfaceScene = { status: string; cups: Cup[] };
 
 type SceneObject = {
   userData: Record<string, unknown>;
@@ -50,12 +49,9 @@ function observeScenes() {
 // Runs inside a surface's frame, so it must not close over anything.
 function readScene(): SurfaceScene {
   const cups: Cup[] = [];
-  let heroes = 0;
   window.__surfaceScene?.traverse((object) => {
     const data = object.userData;
-    if (data.isHero) {
-      heroes += 1;
-    } else if (typeof data.orderId === "string") {
+    if (typeof data.orderId === "string") {
       cups.push({
         orderId: data.orderId,
         state: String(data.state),
@@ -67,7 +63,6 @@ function readScene(): SurfaceScene {
   cups.sort((a, b) => a.orderId.localeCompare(b.orderId));
   return {
     status: document.getElementById("status")?.textContent ?? "",
-    heroes,
     cups,
   };
 }
@@ -101,16 +96,14 @@ test("both surfaces render the same scene for the same orders", async ({
     expect(onEmbed, "embed scene vs standalone").toEqual(onStandalone);
   }).toPass(POLL);
 
-  // A cart item becomes the hero in the embed only.
+  // Both surfaces still match while the cart holds a drink.
   await storefront.addProductToCart("Cup of Coffee");
   await expect(async () => {
     const [onStandalone, onEmbed] = await surfaces();
-    expect([onStandalone.heroes, onEmbed.heroes], "heroes").toEqual([0, 1]);
-    expect(onEmbed.cups, "embed rain vs standalone").toEqual(onStandalone.cups);
+    expect(onEmbed, "embed scene vs standalone").toEqual(onStandalone);
   }).toPass(POLL);
 
-  // The placed order rains on both; with the cart empty the hero has left,
-  // so the two scenes match entirely.
+  // The placed order rains on both surfaces.
   await storefront.openCart();
   await storefront.proceedToCheckoutFromCartDrawer();
   await expect(storefront.placeOrderButton()).toBeEnabled();

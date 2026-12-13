@@ -38,13 +38,10 @@ type RainCup = {
   steaming: boolean;
   puffY: number[];
   position: number[];
-  distance: number;
   bounds: Bounds;
 };
 type Snapshot = {
   rain: RainCup[];
-  heroSteam: number | null;
-  heroDistance: number | null;
 };
 
 type LabCup = {
@@ -187,15 +184,6 @@ const rainCup = async (frame: Frame, id: string) =>
 // Deliver a new snapshot the way a reconnect does.
 const reconnect = (frame: Frame) =>
   frame.evaluate(() => document.getElementById("reload")!.click());
-
-// Same-origin parent → iframe messages, as the Web App sends them.
-async function postToVisualizer(page: Page, message: unknown) {
-  await page.evaluate((data) => {
-    document
-      .querySelector<HTMLIFrameElement>('[data-testid="visualizer-iframe"]')!
-      .contentWindow!.postMessage(data, window.location.origin);
-  }, message);
-}
 
 const LANDING = { intervals: [100], timeout: 10_000 };
 
@@ -400,28 +388,8 @@ test("a cold order's cup lands and leaves without steaming", async ({
     .toBe(0);
 });
 
-test("the main cup never steams", async ({ page }) => {
-  const orders: SceneOrder[] = [];
-  await installScene(page, orders);
-  const frame = await openScene(page);
-
-  await postToVisualizer(page, {
-    type: "expresso:visualizer-selection",
-    selection: {
-      productId: product.productId,
-      product: { ...product, status: "ok" },
-    },
-  });
-  orders.unshift(sceneOrder("ord_new", "hot", 5 * 60_000));
-  await reconnect(frame);
-  await expect
-    .poll(async () => (await rainCup(frame, "ord_new"))?.steaming, LANDING)
-    .toBe(true);
-  expect((await snapshot(frame)).heroSteam).toBe(0);
-});
-
 for (const width of [1440, 1024]) {
-  test(`landed cups take free floor spots in front of the main cup, in frame, at ${width}px`, async ({
+  test(`landed cups take free floor spots in frame at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -429,13 +397,6 @@ for (const width of [1440, 1024]) {
     await installScene(page, orders);
     const frame = await openScene(page);
 
-    await postToVisualizer(page, {
-      type: "expresso:visualizer-selection",
-      selection: {
-        productId: product.productId,
-        product: { ...product, status: "ok" },
-      },
-    });
     // Newest first, as the BFF sends recentOrders: ord_0 is the newest.
     const count = FLOOR_SPOTS + 2;
     orders.unshift(
@@ -465,8 +426,6 @@ for (const width of [1440, 1024]) {
       expect(cup.bounds.right).toBeLessThan(1);
       expect(cup.bounds.bottom).toBeGreaterThan(-1);
       expect(cup.bounds.top).toBeLessThan(1);
-      // In front of the main cup, so it is never hidden behind it.
-      expect(cup.distance).toBeLessThan(shot.heroDistance!);
     }
     // No two cups share floor space.
     for (const a of shot.rain) {
@@ -499,15 +458,6 @@ function ndcBounds(group) {
     left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)),
     bottom: Math.min(...points.map(p => p.y)), top: Math.max(...points.map(p => p.y)),
   };
-}
-function floorDistance(object) {
-  const p = object.getWorldPosition(new THREE.Vector3());
-  return Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
-}
-function steamCount(group) {
-  let count = 0;
-  group.traverse(object => { if (object.name === 'steam') count++; });
-  return count;
 }
 const hotCupLab = (() => {
   let group = null;
@@ -547,7 +497,6 @@ const hotCupLab = (() => {
 window.__hotCupTest = {
   lab: hotCupLab,
   snapshot() {
-    const hero = dataGroup.children[0];
     return {
       rain: rainGroup.children.map(cup => {
         const steam = cup.getObjectByName('steam');
@@ -557,12 +506,9 @@ window.__hotCupTest = {
           steaming: Boolean(steam?.visible),
           puffY: steam ? steam.children.map(puff => puff.position.y) : [],
           position: cup.getWorldPosition(new THREE.Vector3()).toArray(),
-          distance: floorDistance(cup),
           bounds: ndcBounds(cup),
         };
       }),
-      heroSteam: hero ? steamCount(hero) : null,
-      heroDistance: hero ? floorDistance(hero) : null,
     };
   },
 };
