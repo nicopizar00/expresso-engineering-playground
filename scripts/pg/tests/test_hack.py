@@ -13,7 +13,9 @@ class TraceDiagnosticsTests(unittest.TestCase):
     def test_unreachable_tempo_points_to_status(self):
         output = io.StringIO()
         with (
-            mock.patch.object(hack.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")),
+            mock.patch.object(
+                hack.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")
+            ),
             redirect_stdout(output),
         ):
             self.assertEqual(hack.dispatch(["trace", "GET", "/health"]), 1)

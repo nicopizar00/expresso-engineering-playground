@@ -11,7 +11,13 @@ from pg.paths import BFF_PORT, ENV_BOOTSTRAPPED, GRAFANA_PORT, STUDIO_PORT, VIZ_
 from pg.ports import pid_on_port, port_in_use
 
 VALID_TARGETS = ("core", "web", "viz", "admin", "obs", "full")
-OBSERVABILITY_SERVICES: tuple[str, ...] = ("tempo", "prometheus", "loki", "grafana", "postgres-exporter")
+OBSERVABILITY_SERVICES: tuple[str, ...] = (
+    "tempo",
+    "prometheus",
+    "loki",
+    "grafana",
+    "postgres-exporter",
+)
 
 
 def _parse(args: Sequence[str]) -> tuple[str, bool]:

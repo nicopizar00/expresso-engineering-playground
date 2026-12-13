@@ -1,8 +1,7 @@
 import json
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 DASHBOARDS = Path(__file__).resolve().parents[3] / "infra/observability/grafana/dashboards"
 
@@ -80,7 +79,11 @@ class GrafanaDashboardTests(unittest.TestCase):
         self.assertEqual(len(panels), 1)
         panel = panels[0]
         self.assertEqual(panel["fieldConfig"]["defaults"]["unit"], "ms")
-        bff = [expr for expr in values_for(panel, "expr") if "http_server_request_duration_seconds_bucket" in expr]
+        bff = [
+            expr
+            for expr in values_for(panel, "expr")
+            if "http_server_request_duration_seconds_bucket" in expr
+        ]
         self.assertEqual(len(bff), 1)
         self.assertRegex(bff[0], r"1000\s*\*\s*histogram_quantile")
 

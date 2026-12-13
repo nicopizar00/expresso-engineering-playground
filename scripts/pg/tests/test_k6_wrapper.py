@@ -252,9 +252,7 @@ class K6WrapperTests(unittest.TestCase):
 
 class K6ComposeContractTests(unittest.TestCase):
     def test_both_runners_prefix_otlp_metrics(self) -> None:
-        compose = (REPO_ROOT / "infra/docker/compose.performance.yaml").read_text(
-            encoding="utf-8"
-        )
+        compose = (REPO_ROOT / "infra/docker/compose.performance.yaml").read_text(encoding="utf-8")
         for service in ("k6", "k6-browser"):
             with self.subTest(service=service):
                 block = re.search(rf"(?m)^  {service}:\n((?:    .*\n|\n)*)", compose)

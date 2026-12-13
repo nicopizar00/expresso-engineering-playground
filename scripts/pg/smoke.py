@@ -245,7 +245,9 @@ def _observability_checks(jar: http.cookiejar.CookieJar) -> List[bool]:
     ]
     if port_in_use(WEB_PORT):
         observability_results.append(_check("Web Grafana proxy health", web_proxy))
-        observability_results.append(_check("Web Grafana query ignores session cookie", web_query_with_cookie))
+        observability_results.append(
+            _check("Web Grafana query ignores session cookie", web_query_with_cookie)
+        )
         observability_results.append(_check("Web Grafana admin access denied", web_admin_denied))
     return observability_results
 

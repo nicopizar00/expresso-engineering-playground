@@ -56,7 +56,9 @@ class StartObservabilityTests(unittest.TestCase):
         )
 
     def test_failure_warns_and_returns_false(self):
-        with mock.patch.object(compose, "run", return_value=1), mock.patch.object(up, "warn") as warn:
+        with mock.patch.object(compose, "run", return_value=1), mock.patch.object(
+            up, "warn"
+        ) as warn:
             self.assertFalse(up._start_observability())
         warn.assert_called_once_with(WARNING)
 
@@ -66,7 +68,9 @@ class StartObservabilityTests(unittest.TestCase):
                 commands, messages, warnings = self._run_target(target, 0)
                 self.assertIn("bff", commands[-2])
                 self.assertEqual(commands[-1][-5:], list(SERVICES))
-                self.assertIn(f"Grafana is running on http://localhost:{GRAFANA_PORT}/grafana/", messages)
+                self.assertIn(
+                    f"Grafana is running on http://localhost:{GRAFANA_PORT}/grafana/", messages
+                )
                 self.assertEqual(warnings, [])
 
     def test_observability_failure_leaves_app_up(self):
