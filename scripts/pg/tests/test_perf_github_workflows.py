@@ -166,12 +166,12 @@ class ExecuteTests(unittest.TestCase):
 
     def test_checkout_and_python_setup(self) -> None:
         self.assertEqual(
-            self.steps[0], {"uses": "actions/checkout@v4", "with": {"submodules": "recursive"}}
+            self.steps[0], {"uses": "actions/checkout@v7", "with": {"submodules": "recursive"}}
         )
         self.assertEqual(
             self.steps[1],
             {
-                "uses": "actions/setup-python@v5",
+                "uses": "actions/setup-python@v7",
                 "with": {
                     "python-version": "3.11",
                     "cache": "pip",
@@ -237,7 +237,7 @@ class ExecuteTests(unittest.TestCase):
             self.assertEqual(self.step(name)["if"], "always()")
         uploads = [s for s in self.steps if s.get("uses", "").startswith("actions/upload-artifact")]
         self.assertEqual(len(uploads), 1)
-        self.assertEqual(uploads[0]["uses"], "actions/upload-artifact@v4")
+        self.assertEqual(uploads[0]["uses"], "actions/upload-artifact@v7")
         self.assertEqual(
             uploads[0]["with"],
             {

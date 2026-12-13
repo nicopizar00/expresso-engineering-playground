@@ -62,7 +62,7 @@ class PerformanceCiAndDocumentationContractTests(unittest.TestCase):
             return steps.index(expected)
 
         setup_python = step_index(
-            {"uses": "actions/setup-python@v5", "with": {"python-version": "3.11"}}
+            {"uses": "actions/setup-python@v7", "with": {"python-version": "3.11"}}
         )
         install_punch = step_index(
             {
