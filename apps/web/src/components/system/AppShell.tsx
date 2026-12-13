@@ -44,8 +44,8 @@ const PRISMA_STUDIO_URL = process.env.NEXT_PUBLIC_PRISMA_STUDIO_URL;
 const navLinks: NavLink[] = [
   { section: "catalog", label: "Catalog", icon: Coffee },
   { section: "orders", label: "Orders", icon: Package },
-  { section: "performance", label: "Performance", icon: Gauge },
-  { section: "dev", label: "API", icon: Activity },
+  { section: "health", label: "Health", icon: Activity },
+  { section: "load", label: "Load tests", icon: Gauge },
   ...(PRISMA_STUDIO_URL
     ? [
         {

@@ -219,8 +219,8 @@ test.describe("other sections on a phone", () => {
 
   for (const [name, testId] of [
     ["Orders", "home-orders"],
-    ["Performance", "home-performance"],
-    ["API", "home-dev"],
+    ["Health", "home-health"],
+    ["Load tests", "home-load"],
   ] as const) {
     test(`${name} fits the width under the scene band`, async ({ page }) => {
       await installMocks(page);

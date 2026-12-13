@@ -54,7 +54,7 @@ test.describe("visual UI integrity - desktop", () => {
     await expectBaseElementReset(page);
     await expectNoHorizontalOverflow(page);
 
-    for (const label of ["Catalog", "Orders", "Performance", "API"]) {
+    for (const label of ["Catalog", "Orders", "Health", "Load tests"]) {
       const navButton = page
         .getByRole("navigation", { name: "Main" })
         .getByRole("button", { name: label });
@@ -74,9 +74,9 @@ test.describe("visual UI integrity - desktop", () => {
     await clickVisualCenter(
       page
         .getByRole("navigation", { name: "Main" })
-        .getByRole("button", { name: "API" }),
+        .getByRole("button", { name: "Load tests" }),
     );
-    await expect(page.getByTestId("home-dev")).toBeVisible();
+    await expect(page.getByTestId("home-load")).toBeVisible();
   });
 
   test("opens product quick view and keeps modal controls visually actionable", async ({

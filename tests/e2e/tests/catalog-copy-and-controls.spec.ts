@@ -61,21 +61,6 @@ test.describe("catalog copy and header controls", () => {
     expect(box!.width).toBeGreaterThan(40);
   });
 
-  test("the API card adds the catalog product without loading products first", async ({
-    page,
-  }) => {
-    await nav(page, "API").click();
-    const card = page.locator("div", {
-      has: page.getByRole("heading", { name: "Cart - Add Item" }),
-    });
-    await expect(card.getByRole("combobox").last()).toHaveValue(
-      "prod_espresso_001",
-    );
-    await page.getByRole("button", { name: "POST /cart/items" }).click();
-    // The card shows the created line, not a 404.
-    await expect(card.locator("pre").last()).toContainText('"itemId"');
-  });
-
   test("Browse Products closes the empty cart and shows the catalog", async ({
     page,
   }) => {

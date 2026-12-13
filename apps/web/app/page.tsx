@@ -13,8 +13,8 @@ import {
   OrdersSection,
   type OrdersScope,
 } from "@/components/sections/OrdersSection";
-import { PerformanceSection } from "@/components/sections/PerformanceSection";
-import { DevSection } from "@/components/sections/DevSection";
+import { GrafanaDashboardSection } from "@/components/sections/GrafanaDashboardSection";
+import { GRAFANA_DASHBOARDS } from "@/lib/grafana/dashboards";
 import { HotCoffeeBanner } from "@/components/sections/HotCoffeeBanner";
 import { HOT_STATUS_KEY } from "@/lib/hot-status/use-hot-status";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -174,18 +174,22 @@ export default function HomeWorkspace() {
             </div>
           )}
 
-          {section === "performance" && (
-            <div className="home-stage-section" data-testid="home-performance">
-              <PerformanceSection />
+          {section === "health" && (
+            <div className="home-stage-section" data-testid="home-health">
+              <GrafanaDashboardSection
+                uid={GRAFANA_DASHBOARDS.health}
+                title="Health"
+                description="Inspect service health in Grafana."
+              />
             </div>
           )}
 
-          {section === "dev" && (
-            <div className="home-stage-section" data-testid="home-dev">
-              <DevSection
-                onOpenCatalog={() => setSection("catalog")}
-                onOpenOrders={() => setSection("orders")}
-                onOpenPerformance={() => setSection("performance")}
+          {section === "load" && (
+            <div className="home-stage-section" data-testid="home-load">
+              <GrafanaDashboardSection
+                uid={GRAFANA_DASHBOARDS.load}
+                title="Load tests"
+                description="Inspect load test metrics in Grafana."
               />
             </div>
           )}
