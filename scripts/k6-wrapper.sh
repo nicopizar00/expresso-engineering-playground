@@ -1,7 +1,5 @@
 #!/bin/sh
-# Resolves SCENARIO (if set) to a baked-in script path, then execs k6.
-# With no SCENARIO, forwards argv untouched -- identical to the direct
-# `k6 "$@"` invocation this replaces.
+# Resolves SCENARIO (if set) for runs, then adds the Punch metric tags.
 #
 # Repo-owned copy mirroring vendor/punch/scripts/k6-wrapper.sh's pattern --
 # see docs/specs/punch-submodule-integration.md INT-005 for why this repo
@@ -20,7 +18,7 @@ resolve_script() {
   esac
 }
 
-if [ -n "${SCENARIO:-}" ]; then
+if [ "${1-run}" = run ] && [ -n "${SCENARIO:-}" ]; then
   if ! script_path=$(resolve_script "$SCENARIO"); then
     echo "❌ k6-wrapper: unknown SCENARIO '${SCENARIO}' (expected: http-purchase, browser-purchase, http-cart, browser-cart, http-orders)" >&2
     exit 1
@@ -32,17 +30,27 @@ if [ -n "${SCENARIO:-}" ]; then
     echo "ℹ️  SCENARIO=${SCENARIO} -> ${script_path}" >&2
   fi
 
-  if [ "$#" -eq 0 ]; then
-    set -- run "$script_path"
-  elif [ "$#" -eq 1 ]; then
-    set -- "$1" "$script_path"
-  else
-    subcommand="$1"
+  if [ "$#" -ge 2 ]; then
     shift 2
-    set -- "$subcommand" "$script_path" "$@"
+    set -- run "$script_path" "$@"
+  else
+    set -- run "$script_path"
   fi
-else
+elif [ "${1:-}" = run ]; then
   echo "ℹ️  no SCENARIO set, using script from compose command" >&2
+fi
+
+if [ "${1:-}" = run ]; then
+  case "${2:-}" in
+    ''|-*) ;;
+    *)
+      shift
+      job_name=${1##*/}
+      job_name=${job_name%.js}
+      run_id="$(date -u +%Y%m%dT%H%M%SZ)-$(hostname | cut -c1-6)"
+      set -- run --tag "punch_job=$job_name" --tag "punch_run_id=$run_id" "$@"
+      ;;
+  esac
 fi
 
 echo "✅ launching: k6 $*" >&2
