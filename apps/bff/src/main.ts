@@ -1,26 +1,30 @@
-// Bootstrap order matters:
-//   1. initTelemetry() runs FIRST so OTel auto-instrumentations attach to
-//      HTTP/Express/Pg before NestFactory creates the app. Today this is a
-//      no-op placeholder (see common/telemetry.ts).
-//   2. NestFactory creates the AppModule.
-//   3. Global pipes / interceptors / filters are applied.
-//   4. App listens on PORT (default 3001) — never hardcode a URL.
-
 import "reflect-metadata";
 
-import { Logger, ValidationPipe } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
-import { AppModule } from "./app.module";
-import { HttpExceptionFilter } from "./common/http-exception.filter";
-import { LoggingInterceptor } from "./common/logging.interceptor";
+import type { LogLevel } from "@nestjs/common";
 import { initTelemetry } from "./common/telemetry";
 
 export async function bootstrap(): Promise<void> {
+  // Start telemetry before loading Nest so the SDK can instrument HTTP, Express, and pg.
   initTelemetry();
 
+  const { Logger, ValidationPipe } = await import("@nestjs/common");
+  const { NestFactory } = await import("@nestjs/core");
+  const { AppModule } = await import("./app.module");
+  const { HttpExceptionFilter } =
+    await import("./common/http-exception.filter");
+  const { LoggingInterceptor } = await import("./common/logging.interceptor");
+  const { OtelLogger } = await import("./common/otel-logger");
+
+  const logLevels: LogLevel[] = ["log", "warn", "error", "debug"];
+
   const app = await NestFactory.create(AppModule, {
-    logger: ["log", "warn", "error", "debug"],
+    bufferLogs: true,
+    logger: logLevels,
   });
+
+  const logger = new OtelLogger();
+  logger.setLogLevels(logLevels);
+  app.useLogger(logger);
 
   app.useGlobalPipes(
     new ValidationPipe({
