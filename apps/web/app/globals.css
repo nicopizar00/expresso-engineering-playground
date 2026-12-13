@@ -995,6 +995,9 @@ body {
 .top-full {
   top: 100%;
 }
+.left-3 {
+  left: 0.75rem;
+}
 .right-0 {
   right: 0;
 }
@@ -1006,6 +1009,9 @@ body {
 }
 .bottom-0 {
   bottom: 0;
+}
+.bottom-3 {
+  bottom: 0.75rem;
 }
 .-top-0\.5 {
   top: -0.125rem;

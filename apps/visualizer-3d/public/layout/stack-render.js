@@ -10,13 +10,14 @@ const FALL_SPEED = 1.2;
 const SPAWN_STAGGER_MS = 150;
 const MIN_STAGGER_MS = 16;
 
-function deadlineOf(order) {
+function deadlineOf(order, wallNow) {
   const coolsAt = Date.parse(order.coolsAt);
   if (order.temperature === "hot") {
     return Number.isFinite(coolsAt) ? coolsAt : Infinity;
   }
-  // The server may call an order cold before the browser reaches its deadline.
-  return Number.isFinite(coolsAt) ? Math.min(coolsAt, Date.now()) : -Infinity;
+  // Trust the cold status even when clock skew puts coolsAt in the future.
+  // Cap the deadline at receipt so the top cup cannot steam from that snapshot.
+  return Number.isFinite(coolsAt) ? Math.min(coolsAt, wallNow) : -Infinity;
 }
 
 export function createStackRenderer({ stackGroup, maxCups = 2000 }) {
@@ -68,7 +69,7 @@ export function createStackRenderer({ stackGroup, maxCups = 2000 }) {
     }
   }
 
-  function handleScene(scene) {
+  function handleScene(scene, wallNow = Date.now()) {
     const orders = scene?.recentOrders ?? [];
     if (!hasBaseline) {
       for (let i = orders.length - 1; i >= 0; i--) {
@@ -83,13 +84,16 @@ export function createStackRenderer({ stackGroup, maxCups = 2000 }) {
       const order = orders[i];
       const entry = seen.get(order.orderId);
       if (entry) {
-        const deadline = deadlineOf(order);
+        const deadline = deadlineOf(order, wallNow);
         entry.hotUntil =
           order.temperature === "hot"
             ? deadline
             : Math.min(entry.hotUntil, deadline);
       } else if (!seen.has(order.orderId) && entries.length < maxCups) {
-        const queued = { orderId: order.orderId, hotUntil: deadlineOf(order) };
+        const queued = {
+          orderId: order.orderId,
+          hotUntil: deadlineOf(order, wallNow),
+        };
         entries.push(queued);
         remember(order.orderId, queued);
       }
@@ -126,6 +130,7 @@ export function createStackRenderer({ stackGroup, maxCups = 2000 }) {
       MIN_STAGGER_MS,
       SPAWN_STAGGER_MS / Math.max(1, backlog),
     );
+    // TODO(next-steps/catalog-cup-and-order-stack): Allow more spawns per tick at low frame rates.
     if (backlog > 0 && now - lastSpawnAt >= stagger) {
       lastSpawnAt = now;
       spawnCup(records.length);

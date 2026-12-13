@@ -147,6 +147,7 @@ function fit(
     return pose;
   }
 
+  // TODO(next-steps/catalog-cup-and-order-stack): Revisit oldest-first dropping and fittedColumns at the room limit.
   const centers = suffixCenters(boxes);
   const firstDistance = Math.max(minimum, baseDistance + DISTANCE_STEP);
   const limit = Math.max(

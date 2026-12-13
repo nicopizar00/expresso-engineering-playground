@@ -11,6 +11,7 @@ export function slotOf(index) {
   };
 }
 
+// TODO(next-steps/catalog-cup-and-order-stack): Advance the fill along the camera view direction.
 export function columnCenter(column) {
   if (column === 0) return { x: 0, z: 0 };
 

@@ -1,5 +1,7 @@
 # Catalog cup and order stack
 
+Status: open.
+
 Drink cards and quick views show a spinning, steaming Classic Espresso.
 The room fills with cups from placed orders observed during the page session.
 
@@ -41,8 +43,8 @@ defines the stack bounds and lifetime.
   [URL unit tests](../../apps/web/src/lib/visualizer/product-cup.test.ts)
   cover drink and non-drink categories.
 - [Live surface parity](visualizer-surface-parity.md#live-verification)
-  compares the embedded and standalone stacks. The updated live test
-  awaits a run against the running stack.
+  verifies that the embedded and standalone stacks show the same order
+  IDs and cup placements for a shared live feed.
 
 ## Known limits
 
@@ -61,10 +63,21 @@ defines the stack bounds and lifetime.
   fitting. At the room limit near the cap, the fallback prioritizes the
   newest cup's framing and may see a full column top from slightly below.
   [Camera fit](../../apps/visualizer-3d/public/layout/stack-camera.js)
-- At an aspect ratio of about 0.6, the room clamp and the rule that the
-  camera never moves closer can clip older columns from about 142 cups,
-  even where a fresh fit would show them. This remains open.
+- The spiral puts the oldest columns near the centre, so dropping them
+  from the fit barely shrinks the frame. Once the camera reaches the room
+  limit, recent columns can leave the frame while old ones stay at any
+  aspect ratio. On the homepage stage (about 420 px wide, aspect ratio
+  about 0.55), some recent columns start clipping at about 143 cups. At
+  aspect ratio 1.6, clipping starts at about 1,000 cups. The never-closer
+  rule brings the room limit earlier than a fresh fit would.
+  `pose().fittedColumns` can report 0 while many columns are visible.
+  The open follow-up is to advance the fill along the camera's view
+  direction so dropping the oldest columns shrinks the frame, and decide
+  whether the camera may move closer to frame every column.
   [Camera fit](../../apps/visualizer-3d/public/layout/stack-camera.js)
+- Steam uses one group per column and adds three draw calls per hot column.
+  The draw-call test uses cold cups.
+  [Stack renderer](../../apps/visualizer-3d/public/layout/stack-render.js)
 - The renderer spawns at most one cup per frame. A 100-cup backlog lands
   within five seconds at 60 fps. Below about 20 fps it misses that bound.
   Low-frame-rate throughput remains open.

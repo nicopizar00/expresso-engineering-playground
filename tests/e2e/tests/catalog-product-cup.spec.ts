@@ -200,6 +200,9 @@ test.describe("storefront catalog", () => {
     }
     await expect(cup).toBeVisible();
     await expect(icon).toBeHidden();
+    const badge = await card.getByText("Drink", { exact: true }).boundingBox();
+    const visual = await detailsButton(page).boundingBox();
+    expect(Math.abs(badge!.x - visual!.x)).toBeLessThanOrEqual(16);
   });
 
   test("the food card shows only its icon", async ({ page }) => {
@@ -297,7 +300,7 @@ function sweepProjectedBounds(group, sampleCount, setPose) {
       }
     });
   }
-  return [...min.toArray(), ...max.toArray()];
+  return [min.x, min.y, max.x, max.y];
 }
 
 window.__productCupTest = {

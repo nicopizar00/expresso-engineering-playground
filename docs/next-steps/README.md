@@ -10,17 +10,17 @@ git grep -n "TODO(next-steps/"
 
 ## Open threads (priority order)
 
-1. **[Expresso Order Counter](expresso-order-counter.md)**. evolve the
+1. **[Expresso Order Counter](expresso-order-counter.md)**: evolve the
    visualizer into a coffee-shop order-counter scene with semantic data,
    recent-order focus, and aggregate history.
-2. **[Order Temperature](order-temperature.md)**. Open follow-up for an
+2. **[Order Temperature](order-temperature.md)**: Open follow-up for an
    `http-orders-status-browser` k6 scenario.
-3. **[Login and Order Ownership](login.md)**. core shipped 2026-10-05;
+3. **[Login and Order Ownership](login.md)**: core shipped 2026-10-05;
    remaining: rate limiting, CSRF token, profile edit / password reset,
    session sweep, authenticated k6 scenarios.
-4. **[Hot Coffee Banner](hot-status.md)**. polled banner shipped 2026-10-05;
+4. **[Hot Coffee Banner](hot-status.md)**: polled banner shipped 2026-10-05;
    SSE push is a follow-up.
-5. **[Observability follow-ups](observability-grafana.md)**. Loki, BFF
+5. **[Observability follow-ups](observability-grafana.md)**: Loki, BFF
    metrics reader, alert rules.
 6. **[Running Punch jobs and workflows on Expresso](perf-run-ux.md)**: single
    jobs and Punch workflows run locally and from the `perf-job` and
@@ -39,7 +39,7 @@ git grep -n "TODO(next-steps/"
 
 10. **[Catalog cup and order stack](catalog-cup-and-order-stack.md)** records
     the catalog showcase and placed-order scene, with open follow-ups for
-    narrow camera framing and low-frame-rate spawn throughput.
+    camera framing at the room limit and low-frame-rate spawn throughput.
 
 ## Done
 

@@ -50,7 +50,7 @@ declare global {
   interface Window {
     __hotCupTest: {
       start: (wall: number) => void;
-      scene: (orders: LabOrder[]) => void;
+      scene: (orders: LabOrder[], wall?: number) => void;
       tick: (now: number, wall?: number) => void;
       cups: () => LabCup[];
       camera: (aspect: number) => CameraLab;
@@ -219,6 +219,68 @@ test("a cold order lands without steam", async ({ page }) => {
       ],
     ]),
   ).toMatchObject([{ orderId: "o1", state: "landed", steaming: false }]);
+});
+
+test("a cold order with coolsAt ahead of the browser clock never steams", async ({
+  page,
+}) => {
+  const [order] = orders(0, 1);
+  expect(await run(page, [[{ ...order!, temperature: "cold" }]])).toMatchObject(
+    [{ orderId: "o1", state: "landed", steaming: false }],
+  );
+});
+
+test("a later cold snapshot keeps the known coolsAt", async ({ page }) => {
+  const [order] = orders(0, 1);
+  const [cup] = await run(page, [[order!]]);
+  expect(cup?.steaming).toBe(true);
+  const steam = await getFrame(page)
+    .locator("body")
+    .evaluate(
+      (_, { order, deadline }) => {
+        const lab = window.__hotCupTest;
+        lab.scene(
+          [
+            {
+              ...order,
+              temperature: "cold",
+              coolsAt: new Date(deadline + 2000).toISOString(),
+            },
+          ],
+          deadline + 1000,
+        );
+        // Sample both sides of the original deadline after a browser clock correction.
+        lab.tick(5016, deadline - 1);
+        const before = lab.cups()[0]!.steaming;
+        lab.tick(5032, deadline);
+        return [before, lab.cups()[0]!.steaming];
+      },
+      { order: order!, deadline: T },
+    );
+  expect(steam).toEqual([true, false]);
+});
+
+test("repeated cold snapshots do not extend the deadline", async ({ page }) => {
+  const [order] = orders(0, 1);
+  const cold = { ...order!, temperature: "cold" as const };
+  await run(page, [[cold]]);
+  const cups = await getFrame(page)
+    .locator("body")
+    .evaluate(
+      (_, { order, firstReceipt }) => {
+        const lab = window.__hotCupTest;
+        for (const elapsed of [100, 200, 300]) {
+          lab.scene([order], firstReceipt + elapsed);
+        }
+        // A clock correction to the first receipt still leaves the cup cold.
+        lab.tick(5016, firstReceipt);
+        return lab.cups();
+      },
+      { order: cold, firstReceipt: T - 10_000 },
+    );
+  expect(cups).toMatchObject([
+    { orderId: "o1", state: "landed", steaming: false },
+  ]);
 });
 
 test("the tenth cup starts a new column", async ({ page }) => {
@@ -525,7 +587,9 @@ window.__hotCupTest = {
     stackLab = createStackRenderer({ stackGroup: stackLabGroup, maxCups: 2000 });
     stackLab.handleScene({ recentOrders: [] });
   },
-  scene(orders) { stackLab.handleScene({ recentOrders: orders }); },
+  scene(orders, wall = stackLabWall) {
+    stackLab.handleScene({ recentOrders: orders }, wall);
+  },
   tick(now, wall = stackLabWall) { stackLab.tick(now, wall); },
   cups() { return stackLab.cups(); },
   meshCounts() {

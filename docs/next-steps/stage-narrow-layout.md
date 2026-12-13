@@ -24,9 +24,10 @@ Spec: [`docs/superpowers/specs/2026-11-29-uat-r9-stage-narrow-layout-design.md`]
 - **The cart drawer as the phone checkout.** On a phone the checkout panel
   sits below the catalog in the strip. Checking out inside the drawer would
   remove that scroll and make "Proceed to Checkout" the main path.
-- **Camera framing for a short, wide band.** The fixed camera was framed for
-  the tall desktop rail. In the 390 x 844 band (about 360 x 217 px of
-  canvas) the cup renders and is visible; the framing was not tuned for it.
+- **Camera framing for a short, wide band.** The room camera adjusts as
+  the stack grows, using the band's aspect ratio. In the 390 x 844 band
+  the canvas is about 360 x 217 px. Room-limit framing remains open.
+  [Catalog cup and order stack](catalog-cup-and-order-stack.md#known-limits)
 - **Scene cost on low-end phones.** Frame rate, battery, and WebGL context
   loss are unmeasured, and the fallback renderer has not been checked inside
   the band. The scene pauses its stream only when the tab is hidden.
