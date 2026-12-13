@@ -34,7 +34,7 @@ cp .env.example .env
 ./dev up obs        # alias for core, which includes observability
 ./dev up full       # everything
 ./dev dev           # docker compose watch (BFF + web hot reload)
-./dev smoke         # 30 checks for core, 31 for web, 34 for full
+./dev smoke         # 30 checks for core, 33 for web, 36 for full
 ./dev down          # stop
 ```
 
