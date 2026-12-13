@@ -13,9 +13,11 @@ declare global {
         steamVisible: boolean;
         steamIsSibling: boolean;
       }>;
-      framing: () => {
+      viewport: () => {
         aspect: number;
         canvasSize: number[];
+      };
+      framing: () => {
         cupBounds: number[];
         steamBounds: number[];
       };
@@ -69,7 +71,9 @@ test("reduced motion stops the spin and keeps the steam moving", async ({
   expect(new Set(motion.puffPositions).size).toBeGreaterThan(1);
 });
 
-test("the cup and steam stay in frame at 4:3 and 16:9", async ({ page }) => {
+test("the full cup rotation and steam cycle fit at 4:3 and 16:9", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 400, height: 300 });
   await openProduct(page);
   for (const { width, height } of [
@@ -78,30 +82,50 @@ test("the cup and steam stay in frame at 4:3 and 16:9", async ({ page }) => {
   ]) {
     await page.setViewportSize({ width, height });
     await expect
-      .poll(() => page.evaluate(() => window.__productCupTest.framing().aspect))
+      .poll(() =>
+        page.evaluate(() => window.__productCupTest.viewport().aspect),
+      )
       .toBeCloseTo(width / height);
-    const { canvasSize, cupBounds, steamBounds } = await page.evaluate(() =>
-      window.__productCupTest.framing(),
+    const { canvasSize } = await page.evaluate(() =>
+      window.__productCupTest.viewport(),
     );
     expect(canvasSize).toEqual([width, height]);
-    for (const bounds of [cupBounds, steamBounds]) {
-      expect(bounds).toHaveLength(24);
+    const framing = await page.evaluate(() =>
+      window.__productCupTest.framing(),
+    );
+    for (const [object, bounds] of Object.entries(framing)) {
       for (const coordinate of bounds) {
-        expect(coordinate).toBeGreaterThanOrEqual(-0.9);
-        expect(coordinate).toBeLessThanOrEqual(0.9);
+        const label = `${object} at ${width}x${height}`;
+        expect(coordinate, label).toBeGreaterThanOrEqual(-0.9);
+        expect(coordinate, label).toBeLessThanOrEqual(0.9);
       }
     }
   }
 });
 
 const inspectionScript = `
-function projectedBounds(group) {
-  const { min, max } = new THREE.Box3().setFromObject(group);
-  return [min.x, max.x].flatMap(x =>
-    [min.y, max.y].flatMap(y =>
-      [min.z, max.z].flatMap(z => new THREE.Vector3(x, y, z).project(camera).toArray()),
-    ),
-  );
+import { STEAM_CFG } from "./objects/steam.js";
+
+function sweepProjectedBounds(group, sampleCount, setPose) {
+  const min = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const vertex = new THREE.Vector3();
+  for (let sample = 0; sample < sampleCount; sample++) {
+    setPose(sample / sampleCount);
+    group.updateWorldMatrix(true, true);
+    group.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const positions = mesh.geometry.getAttribute("position");
+      for (let index = 0; index < positions.count; index++) {
+        vertex.fromBufferAttribute(positions, index)
+          .applyMatrix4(mesh.matrixWorld)
+          .project(camera);
+        min.min(vertex);
+        max.max(vertex);
+      }
+    });
+  }
+  return [...min.toArray(), ...max.toArray()];
 }
 
 window.__productCupTest = {
@@ -133,14 +157,24 @@ window.__productCupTest = {
       });
     });
   },
-  framing() {
-    camera.updateMatrixWorld();
+  viewport() {
     return {
       aspect: camera.aspect,
       canvasSize: [renderer.domElement.clientWidth, renderer.domElement.clientHeight],
-      cupBounds: projectedBounds(cup),
-      steamBounds: projectedBounds(steam),
     };
+  },
+  framing() {
+    camera.updateMatrixWorld();
+    // The sweeps run synchronously between frames.
+    const initialRotation = cup.rotation.y;
+    const cupBounds = sweepProjectedBounds(cup, 32, phase => {
+      cup.rotation.y = phase * 2 * Math.PI;
+    });
+    cup.rotation.y = initialRotation;
+    const steamBounds = sweepProjectedBounds(steam, STEAM_CFG.steps * 4, phase => {
+      animateSteam(steam, phase * STEAM_CFG.periodMs);
+    });
+    return { cupBounds, steamBounds };
   },
 };
 `;
