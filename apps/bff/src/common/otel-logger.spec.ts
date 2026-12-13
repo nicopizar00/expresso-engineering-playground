@@ -63,6 +63,17 @@ it("maps error to ERROR severity", () => {
   expect(exporter.getFinishedLogRecords()[0].severityText).toBe("ERROR");
 });
 
+it("writes the same hashed session id from an object to stdout and OTLP", () => {
+  new OtelLogger({ otelLogger }).log({ detail: "session=abc" }, "CartService");
+  const stdout = writes.join("");
+  const [record] = exporter.getFinishedLogRecords();
+
+  expect(stdout).not.toContain("session=abc");
+  expect(stdout).toContain("session=ba7816bf");
+  expect(record.body).toBe("{ detail: 'session=ba7816bf' }");
+  expect(record.attributes["log.context"]).toBe("CartService");
+});
+
 it("carries the active span's trace id", async () => {
   const manager = new AsyncLocalStorageContextManager().enable();
   const tracerProvider = new BasicTracerProvider();

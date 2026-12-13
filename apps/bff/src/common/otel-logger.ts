@@ -61,10 +61,22 @@ export class OtelLogger extends ConsoleLogger {
     level: LogLevel = "log",
     stream?: "stdout" | "stderr",
   ): void {
-    super.printMessages(messages, logContext, level, stream);
-
     // Nest has resolved the message arguments, stack trace, and context here.
-    for (const message of messages) {
+    const safeMessages = messages.map((message) => {
+      if (typeof message !== "object" || message === null) {
+        return message;
+      }
+
+      // Quotes added by inspect delimit values and are outside the session ID.
+      return inspect(message, { customInspect: false }).replace(
+        /session=[^\s,;&"'`]+/g,
+        redactSessionIds,
+      );
+    });
+
+    super.printMessages(safeMessages, logContext, level, stream);
+
+    for (const message of safeMessages) {
       this.otelLogger.emit({
         ...severities[level],
         body:

@@ -3,8 +3,13 @@ import "reflect-metadata";
 import type { LogLevel } from "@nestjs/common";
 import { initTelemetry } from "./common/telemetry";
 
+// Bootstrap order matters.
+//   1. Start telemetry before dynamically importing Nest and AppModule so the
+//      SDK can instrument HTTP, Express, and pg as they load.
+//   2. Create the Nest app with buffered logs and install OtelLogger.
+//   3. Apply global pipes, interceptors, and filters.
+//   4. Listen on PORT (default 3001).
 export async function bootstrap(): Promise<void> {
-  // Start telemetry before loading Nest so the SDK can instrument HTTP, Express, and pg.
   initTelemetry();
 
   const { Logger, ValidationPipe } = await import("@nestjs/common");
