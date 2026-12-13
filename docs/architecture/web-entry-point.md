@@ -3,7 +3,7 @@
 > Status: Reviewed against HEAD 800ac16 by a fresh reader.
 > Drift anchors: `apps/web/app/page.tsx`, `apps/web/src/components/system/SectionProvider.tsx`, `apps/web/src/components/system/AppShell.tsx`, `apps/web/src/components/visualizer/VisualizerEmbed.tsx`, `apps/web/src/lib/api/expresso-api.ts`, `apps/web/next.config.mjs`, `apps/web/app/api/bff/visualization/events/route.ts`, `apps/web/src/lib/api/sse-proxy.ts`, `apps/web/Dockerfile`, `apps/visualizer-3d/public/index.html`, `apps/visualizer-3d/public/scene.js`, `apps/visualizer-3d/public/transport.js`, `apps/bff/src/core/session/session.service.ts`, `apps/bff/src/core/auth/auth-session.service.ts`, `infra/docker/compose.yaml`.
 
-The browser enters the product through `/`. That page keeps four workspace sections addressable with `?tab=`, while the Next.js server proxies application API and embedded visualizer requests to their services. The standalone visualizer, on its own origin, gets the same `/api/bff` path from its nginx proxy.
+The browser enters the product through `/`. That page keeps four workspace sections addressable with `?tab=`, while the Next.js server proxies application API, embedded visualizer, and Grafana requests to their services. The standalone visualizer, on its own origin, gets the same `/api/bff` path from its nginx proxy.
 
 ## Request topology
 
@@ -13,12 +13,15 @@ flowchart LR
   Web[Next.js web app]
   BFF[BFF]
   Viz[Visualizer static app]
+  Graf[Grafana]
   Browser -->|/ and ?tab=| Web
   Browser -->|/api/bff/*| Web
   Browser -->|/viz/* iframe and assets| Web
   Web -->|rewrite, strips /api/bff| BFF
   Web -->|route handler, /visualization/events stream| BFF
   Web -->|rewrite, strips /viz| Viz
+  Browser -->|/grafana/* iframe and health| Web
+  Web -->|rewrite, keeps /grafana| Graf
   Browser -.->|Open Standalone link| Viz
   Browser -.->|standalone /api/bff/*| Viz
   Viz -.->|nginx proxy, strips /api/bff| BFF
@@ -28,11 +31,13 @@ The web server is the browser-facing boundary for `/api/bff` and `/viz` assets. 
 
 ## Workspace routing
 
-`/` is the only workspace route. `?tab=catalog`, `?tab=orders`, `?tab=performance`, and `?tab=dev` select Catalog, Orders, Performance, and API sections. Missing or unrecognized values resolve to Catalog. Section changes push a URL into browser history, so refresh, copy, and back or forward navigation preserve the selected section.
+`/` is the only workspace route. `?tab=catalog`, `?tab=orders`, `?tab=health`, and `?tab=load` select Catalog, Orders, Health, and Load tests. Missing or unrecognized values resolve to Catalog. Section changes push a URL into browser history, so refresh, copy, and back or forward navigation preserve the selected section.
 
 The visualizer remains mounted beside the selected section. The homepage iframe loads `/viz/index.html?embed=1`; the embed flag hides the visualizer HUD while leaving its scene behavior active. The path keeps relative scripts and styles under `/viz/`, where the web rewrite can serve them. The Open Standalone link uses the configured standalone URL when present and otherwise opens the iframe URL.
 
 The web app and scene iframe share the browser origin. While loading, the parent sends `expresso:visualizer-ping` every 500 ms. The scene posts `expresso:visualizer-ready` at boot and answers each valid ping with the same message. Each side checks the origin and expected source window. The parent shows **Ready** after a valid reply. [Web embed](../../apps/web/src/components/visualizer/VisualizerEmbed.tsx) · [Scene bridge](../../apps/visualizer-3d/public/scene.js)
+
+The Health and Load tests tabs embed Grafana dashboards through the same-origin proxy. If Grafana is unreachable, the tab shows “Grafana is not reachable. Start the stack with ./dev up, then reload.” and a Retry button. The web-only Vercel deployment shows this state because it has no Grafana service. See `apps/web/src/components/sections/GrafanaDashboardSection.tsx`.
 
 ## API base selection and rewrites
 
@@ -46,6 +51,8 @@ The visualizer transport always calls same-origin `/api/bff`. Under `/viz` the w
 
 The scene stream, `GET /api/bff/visualization/events`, is the one `/api/bff` path that skips the rewrite: a route handler in `apps/web/app/api/bff/visualization/events/route.ts` answers it, because Next.js serves app routes before `afterFiles` rewrites. The rewrite proxy drops its BFF connection after 30 seconds without data, or when the BFF closes the stream, and leaves the browser response open; an EventSource behind it stops receiving frames and never reports an error. The handler fetches the BFF stream and copies it to the browser, closes the browser stream when the BFF stream ends, errors it when the BFF stream fails, and aborts the BFF request when the browser disconnects. It reads `BFF_INTERNAL_URL` from the server environment, which the production image sets from the same build argument the rewrite uses, with the same `http://localhost:3001` default. An unreachable BFF gets a 503 and a BFF error status gets a 502, so the transport falls back to polling. Node's `fetch` fails a stream that sends nothing for 300 seconds; the transport then reconnects and receives a fresh snapshot. The handler forwards no cookies, since the stream carries no session data. Open follow-ups live in [SSE liveness](../next-steps/sse-liveness.md).
 
+Next.js forwards `/grafana/:path*` to `${GRAFANA_INTERNAL_URL}/grafana/:path*`. Compose supplies the destination during image build and at runtime. See `apps/web/next.config.mjs` and `apps/web/Dockerfile`.
+
 See [configuration reference](../reference/configuration.md) for the configuration inventory and [HTTP API reference](../reference/http-api.md) for the HTTP contract.
 
 ## Session and authentication cookies
@@ -57,6 +64,8 @@ For proxied calls, the browser sends same-origin cookies automatically. Next.js 
 ## Demo mode and service failures
 
 Demo mode switches the web API client from live BFF requests to in-browser mock implementations. `NEXT_PUBLIC_DEMO_MODE=true` enables it at build time, and the user-facing toggle can also enable it through local storage. The toggle cannot disable a build-time setting of `true`.
+
+The Demo Mode banner contains the **Demo scenario** picker with Happy Path, Loading State, Empty State, API Error, Cart Filled, and Checkout Fail. The mobile menu contains the Demo Mode toggle. See `apps/web/src/components/system/DemoScenarioSelect.tsx`.
 
 This bypasses the BFF for the web application's API operations. It does not reconfigure the iframe transport, which continues requesting live scene data through `/api/bff`.
 

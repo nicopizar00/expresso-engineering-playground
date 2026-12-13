@@ -37,9 +37,11 @@ flowchart LR
     Studio["prisma-studio<br/>:5555"]:::adminSvc
   end
 
-  subgraph obs["Profile: obs"]
+  subgraph obs["Unprofiled observability services"]
     Tempo["tempo<br/>:3200"]:::obsSvc
     Prom["prometheus<br/>:9090"]:::obsSvc
+    Loki["loki<br/>:3100, host :3101"]:::obsSvc
+    Exporter["postgres-exporter<br/>:9187"]:::obsSvc
     Graf["grafana<br/>:3000, host :3030"]:::obsSvc
   end
 
@@ -49,6 +51,7 @@ flowchart LR
 
   Web -->|"/api/bff/*"| BFF
   Web -->|"/viz/*"| Viz
+  Web -->|"/grafana/*"| Graf
   Viz -->|"/api/bff/*"| BFF
   BFF --> PG
   Studio --> PG
@@ -56,6 +59,10 @@ flowchart LR
   BFF -->|"OTLP"| OTEL
   OTEL -->|"traces"| Tempo
   Prom -->|"scrapes :8889"| OTEL
+  OTEL -->|"logs"| Loki
+  Prom -->|"scrapes :9187"| Exporter
+  Exporter --> PG
+  Graf --> Loki
   Graf --> Tempo
   Graf --> Prom
 ```
@@ -66,35 +73,39 @@ proxies it for the embed, and nginx proxies it for the standalone page. Smoke ch
 
 ## CLI targets and Compose profiles
 
-| CLI target       | Brings up                           | Activated by     |
-| ---------------- | ----------------------------------- | ---------------- |
-| `core` (default) | `postgres`, `bff`, `otel-collector` | `./dev up`       |
-| `web`            | + `web`                             | `./dev up web`   |
-| `viz`            | + `visualizer-3d`                   | `./dev up viz`   |
-| `admin`          | + `prisma-studio`                   | `./dev up admin` |
-| `obs`            | + `tempo`, `prometheus`, `grafana`  | `./dev up obs`   |
-| `full`           | all of the above                    | `./dev up full`  |
+| CLI target       | Brings up                                              | Activated by     |
+| ---------------- | ------------------------------------------------------ | ---------------- |
+| `core` (default) | PostgreSQL, BFF, collector, and observability services | `./dev up`       |
+| `web`            | + `web`                                                | `./dev up web`   |
+| `viz`            | + `visualizer-3d`                                      | `./dev up viz`   |
+| `admin`          | + `prisma-studio`                                      | `./dev up admin` |
+| `obs`            | Alias for `core`                                       | `./dev up obs`   |
+| `full`           | all of the above                                       | `./dev up full`  |
 
-The core services have no Compose profile. The `web`, `viz`, `admin`, and
-`obs` targets enable their corresponding profiles; `full` enables all four.
-The visualizer also accepts the legacy Compose profile name `visualizer`.
+Every target starts Tempo, Prometheus, Loki, Grafana, and postgres-exporter after PostgreSQL, the collector, and the BFF. The CLI gives the observability services one shared 120-second wait. On failure, it prints a warning and continues startup.
+
+The `web`, `viz`, and `admin` targets enable their corresponding Compose profiles. The `full` target enables all three. The visualizer also accepts the Compose profile name `visualizer`.
 
 `--fresh` on any `up` target removes all base-stack named volumes, including
 Postgres and observability data, before running migrations and seeding.
 
 ## Service inventory
 
-| Service          | Tech                     | Default URL                         | Role                                                              |
-| ---------------- | ------------------------ | ----------------------------------- | ----------------------------------------------------------------- |
-| `web`            | Next.js 14 standalone    | http://localhost:3000               | Product shell + browser entry point                               |
-| `bff`            | NestJS                   | http://localhost:3001               | Domain API                                                        |
-| `visualizer-3d`  | nginx + vanilla Three.js | http://localhost:3002               | Standalone scene; embedded via `/viz` proxy                       |
-| `postgres`       | Postgres 16              | localhost:5432                      | Commerce, asset, identity, and authentication-session persistence |
-| `prisma-studio`  | Prisma Studio            | http://localhost:5555               | Database administration; direct writes emit no domain events      |
-| `otel-collector` | otel-contrib 0.110       | localhost:4317 / 4318               | OTLP ingest, fan-out to Tempo + Prometheus exporter               |
-| `tempo`          | Grafana Tempo 2.6        | http://localhost:3200               | Trace storage                                                     |
-| `prometheus`     | Prometheus 2.55          | http://localhost:9090               | Metrics scrape + storage                                          |
-| `grafana`        | Grafana 11.3             | http://localhost:3030 (admin/admin) | Dashboards, Tempo/Prom datasources pre-provisioned                |
+| Service             | Tech                     | Default URL                    | Role                                                              |
+| ------------------- | ------------------------ | ------------------------------ | ----------------------------------------------------------------- |
+| `web`               | Next.js 14 standalone    | http://localhost:3000          | Product shell + browser entry point                               |
+| `bff`               | NestJS                   | http://localhost:3001          | Domain API                                                        |
+| `visualizer-3d`     | nginx + vanilla Three.js | http://localhost:3002          | Standalone scene; embedded via `/viz` proxy                       |
+| `postgres`          | Postgres 16              | localhost:5432                 | Commerce, asset, identity, and authentication-session persistence |
+| `prisma-studio`     | Prisma Studio            | http://localhost:5555          | Database administration; direct writes emit no domain events      |
+| `otel-collector`    | otel-contrib 0.110       | Host ports 4317 / 4318 / 8889  | OTLP ingest, trace and log forwarding, and metrics export         |
+| `tempo`             | Grafana Tempo 2.6        | http://localhost:3200          | Trace storage                                                     |
+| `prometheus`        | Prometheus 2.55          | http://localhost:9090          | Metrics scrape + storage                                          |
+| `grafana`           | Grafana 11.3             | http://localhost:3030/grafana/ | Dashboards and data exploration                                   |
+| `loki`              | Grafana Loki 3.3         | http://localhost:3101          | Log storage                                                       |
+| `postgres-exporter` | Postgres exporter 0.16   | Compose only, port 9187        | PostgreSQL metrics                                                |
+
+Grafana, Prometheus, Tempo, and Loki publish their host ports on `127.0.0.1`. Loki listens on port 3100 inside Compose.
 
 ## Compose files
 

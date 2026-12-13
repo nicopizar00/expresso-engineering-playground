@@ -4,18 +4,14 @@ Next.js web application for the mini-commerce engineering playground.
 
 ## Responsibility
 
-- Multi-page storefront and developer playground UI for interacting with the
-  BFF endpoints.
+- Storefront and order workspace with Grafana dashboards.
 - Consumes the BFF in [`apps/bff`](../bff/README.md).
 - Consumes canonical HTTP wire types from `@mini-commerce/contracts` through
   the centralized `src/lib/api/expresso-api.ts` client.
 
 ## Status
 
-Runnable with routes for catalog, cart, checkout, persisted order list and
-detail, a standalone 3D visualizer embed, the mock-only `/performance`
-design surface, and `/dev` diagnostics. Demo mode routes the API client to
-deterministic frontend fixtures when the BFF is not running.
+The workspace at `/` contains Catalog, Orders, Health, and Load tests. See [workspace routing](../../docs/architecture/web-entry-point.md#workspace-routing) for dashboard access and [Demo Mode](../../docs/architecture/web-entry-point.md#demo-mode-and-service-failures) for scenarios.
 
 ## Run locally
 
@@ -32,8 +28,7 @@ Then open http://localhost:3000.
   restarts.
 - Demo mode is browser-local validation data and must not be presented as
   persisted or live service state.
-- `/performance` always uses deterministic frontend scenario fixtures. It does
-  not call a performance endpoint, read k6 reports, or display live telemetry.
+- Health and Load tests read Grafana through the same-origin `/grafana` proxy.
 
 ## Next iteration TODOs
 

@@ -280,6 +280,22 @@ the Actions tab. Rules and evidence: [`orchestrator.md`](../../../docs/performan
 ./dev perf:workflow --plan browser-purchase http-orders-status:5-vu-5m   # rejected: 81 browser VUs
 ```
 
+## Telemetry
+
+Both Compose runners export metrics to the local collector. The values below come from `infra/docker/compose.performance.yaml`.
+
+| Key                              | Compose value                |
+| -------------------------------- | ---------------------------- |
+| `K6_OUT`                         | `experimental-opentelemetry` |
+| `K6_OTEL_GRPC_EXPORTER_ENDPOINT` | `host.docker.internal:4317`  |
+| `K6_OTEL_GRPC_EXPORTER_INSECURE` | `true`                       |
+| `K6_OTEL_SERVICE_NAME`           | `k6`                         |
+| `K6_OTEL_METRIC_PREFIX`          | `k6_`                        |
+
+`scripts/k6-wrapper.sh` tags every `run` with `punch_job` (script basename) and `punch_run_id` (UTC `yyyymmddTHHMMSSZ`, a hyphen, and six hostname characters). These labels identify runs in the [Load tests dashboard](../../../docs/architecture/observability.md#grafana).
+
+If the collector is down, the job keeps its normal exit status and logs “can't shutdown OpenTelemetry metric provider”.
+
 ## Reports and current-run evidence
 
 The report volume has this stable layout:

@@ -1,4 +1,4 @@
-# Local Development Guide
+# Local development guide
 
 Linear walkthrough of the local stack, from the repository root. Finish the
 [README quick start](../README.md#quick-start) first. Every `./dev <cmd>` has a
@@ -21,7 +21,7 @@ request topology: [`architecture/web-entry-point.md`](architecture/web-entry-poi
 `./dev up` runs `prisma migrate deploy` and `prisma db seed` inside the BFF
 container — no host Prisma needed. It rebuilds the bff, web, or visualizer
 image when the files that image is built from changed since its last build,
-and starts the others as they are. `./dev seed` re-runs the seed (catalog plus
+and starts the others as they are. The [observability services](architecture/containers.md#cli-targets-and-compose-profiles) also start with core. `./dev seed` re-runs the seed (catalog plus
 the `ord_demo` order).
 
 ## 2. BFF tour with curl
@@ -61,50 +61,15 @@ curl -s http://localhost:3001/visualization | jq '.items | length'
 ./dev smoke
 ```
 
-Calls every core endpoint in sequence (developer check, not a performance
-test). Expected output:
+Smoke runs the core API checks and six observability checks. It verifies Grafana health, both dashboards, and the data sources, including Tempo at `/api/datasources/proxy/uid/tempo/api/echo`. It also checks the BFF request metric, `pg_up`, and Loki session redaction. See `scripts/pg/smoke.py`.
 
-```
-Playground Smoke Test
+| Running target | Expected checks | Additional coverage                           |
+| -------------- | --------------- | --------------------------------------------- |
+| `core`         | 30              | API and observability                         |
+| `web`          | 31              | Grafana health through the web proxy          |
+| `full`         | 34              | Web Grafana proxy and three visualizer checks |
 
-Target: http://localhost:3001
-
-  ✓ GET  /health
-  ✓ GET  /products
-  ✓ GET  /products/prod_espresso
-  ✓ POST /cart/items
-  ✓ POST /cart/items (2nd, rejected — cart occupied)
-  ✓ GET  /cart
-  ✓ PATCH /cart/items/:id (rejected — quantity change not allowed)
-  ✓ DELETE /cart/items/:id (rejected — removal not allowed once selected)
-  ✓ POST /orders (rejected — customerName not accepted)
-  ✓ POST /orders
-  ✓ GET  /orders/ord_demo
-  ✓ GET  /orders/ord_demo/status (typed temperature)
-  ✓ GET  /orders?owner=session (session-owned)
-  ✓ GET  /orders?owner=bogus (rejected)
-  ✓ GET  /orders?limit=1 (two pages)
-  ✓ GET  /catalog/products (retired → 404)
-  ✓ POST /auth/register
-  ✓ GET  /me
-  ✓ POST /orders (orderFor self)
-  ✓ GET  /me/orders (latest hot)
-  ✓ GET  /me/hot-status (hot count)
-  ✓ GET  /visualization
-  ✓ GET  /visualization (scene shape)
-  ✓ GET  /visualization/events (SSE)
-  → Skipped :3002 scene files and stream (visualizer not running)
-  → Skipped /viz scene files (web app or visualizer not running)
-
-All 24 smoke checks passed.
-```
-
-With `./dev up viz`, smoke also checks that port 3002 serves every file in
-`apps/visualizer-3d/public` byte for byte with `Cache-Control: no-cache`, and
-that its nginx streams SSE frames from `/api/bff/visualization/events`; with
-`./dev up full` it checks the web app's `/viz` proxy too, for 27 checks. A
-file mismatch means the running visualizer image is older than the working
-tree.
+The visualizer checks compare the standalone and proxied scene files with `apps/visualizer-3d/public` and check the standalone nginx SSE stream. A file mismatch indicates a difference between the running app and the working tree.
 
 ## 4. Web app
 
@@ -113,16 +78,16 @@ tree.
 ```
 
 Open <http://localhost:3000>. The browser talks only to the web app, which
-proxies `/api/bff/*` to the BFF and `/viz/*` to the visualizer. The app is a
+proxies `/api/bff/*` to the BFF, `/viz/*` to the visualizer, and `/grafana/*` to Grafana. The app is a
 single page (`/`): a 3D visualizer stage sits above four sections switched from
 the header nav.
 
-| Section     | Purpose                                                                  |
-| ----------- | ------------------------------------------------------------------------ |
-| Catalog     | Browse the seeded catalog, add to cart, check out from the inline panel. |
-| Orders      | My orders (default) and All orders tabs with Hot/Cold badges; read-only. |
-| Performance | Mock-only Performance Playground (no live telemetry).                    |
-| API         | API wiring and demo-mode behavior.                                       |
+| Section    | Purpose                                                                  |
+| ---------- | ------------------------------------------------------------------------ |
+| Catalog    | Browse the seeded catalog, add to cart, check out from the inline panel. |
+| Orders     | My orders (default) and All orders tabs with Hot/Cold badges; read-only. |
+| Health     | BFF and PostgreSQL telemetry in Grafana.                                 |
+| Load tests | k6 telemetry in Grafana.                                                 |
 
 Suggested run-through: add the cup to the cart, proceed to checkout, place the
 order, and confirm the Orders section shows it with a Hot badge.
@@ -130,7 +95,7 @@ order, and confirm the Orders section shows it with a Hot badge.
 ## 5. 3D visualizer
 
 ```bash
-./dev up viz       # visualizer only
+./dev up viz       # add the visualizer
 ./dev up full      # everything: web, visualizer, Prisma Studio, observability
 ```
 
@@ -142,12 +107,11 @@ Postgres directly — see [`architecture/bff-modules.md`](architecture/bff-modul
 ## 6. Observability
 
 ```bash
-./dev up obs
+./dev up
 ./dev hack trace GET /products    # span tree from Tempo
 ```
 
-Grafana runs at <http://localhost:3030> (admin/admin) with the `BFF Overview`
-dashboard. Topology: [`architecture/observability.md`](architecture/observability.md).
+Open Grafana from the [observability pipeline guide](architecture/observability.md#grafana).
 
 ## 7. Hot reload
 
@@ -172,7 +136,7 @@ pnpm pg:up           # infrastructure in Docker
 pnpm pg:dev:host     # turbo run dev on the host
 ```
 
-Leave `BFF_INTERNAL_URL` / `VISUALIZER_INTERNAL_URL` unset in `.env` so the web
+Leave `BFF_INTERNAL_URL`, `VISUALIZER_INTERNAL_URL`, and `GRAFANA_INTERNAL_URL` unset in `.env` so the web
 proxy falls back to `localhost`.
 
 ## 8. Performance (k6)
