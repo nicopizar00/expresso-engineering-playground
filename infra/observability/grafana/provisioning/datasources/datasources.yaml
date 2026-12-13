@@ -1,7 +1,4 @@
-# Grafana datasources provisioned at container start. Pre-wired Tempo and
-# Prometheus so users can open Grafana and explore without configuring.
-# Trace-to-metrics correlation in Tempo points at the Prometheus datasource
-# by UID.
+# Grafana provisions local data sources and links Tempo traces to Loki logs.
 
 apiVersion: 1
 
@@ -21,9 +18,26 @@ datasources:
     url: http://tempo:3200
     editable: true
     jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        filterByTraceID: true
       tracesToMetrics:
         datasourceUid: prometheus
       serviceMap:
         datasourceUid: prometheus
       nodeGraph:
         enabled: true
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: true
+    jsonData:
+      derivedFields:
+        - name: Trace ID
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: '$${__value.raw}'

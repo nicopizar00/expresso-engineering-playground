@@ -60,5 +60,6 @@ STUDIO_PORT: int = _port("STUDIO_PORT", 5555)
 GRAFANA_PORT: int = _port("GRAFANA_PORT", 3030)
 PROMETHEUS_PORT: int = _port("PROMETHEUS_PORT", 9090)
 TEMPO_PORT: int = _port("TEMPO_PORT", 3200)
+LOKI_PORT: int = _port("LOKI_PORT", 3100)
 
 API_BASE: str = f"http://localhost:{BFF_PORT}"

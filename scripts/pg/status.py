@@ -1,7 +1,4 @@
-"""status — render running container state for every profile we know about.
-Mirrors ./dev:249 (the bash version) more than playground.mjs:526 because
-we want to see exited services from the web/viz/admin/obs profiles too.
-"""
+"""Show running and exited containers, including services in optional profiles."""
 
 from __future__ import annotations
 
@@ -10,7 +7,7 @@ import subprocess
 from pg import compose, revision
 from pg.ansi import header, info, pass_, warn
 
-_ALL_PROFILES = ["web", "viz", "admin", "obs"]
+_ALL_PROFILES = ["web", "viz", "admin"]
 _REPORT = {"pass": pass_, "warn": warn, "info": info}
 
 
