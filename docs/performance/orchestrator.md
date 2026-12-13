@@ -256,7 +256,10 @@ comes from the built-in default, a workflow never reads a file left by an
 earlier run. Steps run non-interactively: no Docker prompt and no offer to
 delete consumed data. The workflow stops at the first failed step. A writer whose
 load writes fewer rows than its first reader reads gets a plan warning (an
-unsized writer only), and the reader repeats rows.
+unsized writer only), and the reader repeats rows. Under GitHub Actions
+(`GITHUB_ACTIONS=true`), each step that runs prints its output inside a
+collapsible log group titled `Punch step <n>/<total>: <job> [<load>]`; a step
+the workflow never reached gets no group.
 
 `tests/performance/k6/reports/workflow/` holds the workflow's evidence record,
 `workflow.json` (each step's plan, status, exit code, rows written, sizing, k6

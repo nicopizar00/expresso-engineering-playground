@@ -779,6 +779,55 @@ class RunTests(unittest.TestCase):
             (self.reports / "summary.md").read_text(encoding="utf-8"),
         )
 
+    @patch("pg.perf_workflow.execute_k6")
+    def test_each_step_that_runs_is_a_github_actions_log_group(self, execute) -> None:
+        execute.side_effect = [
+            (0, _result("http-cart", True, {"carts": 3})),
+            (99, _result("http-orders", False, {"orders": 0})),
+        ]
+        workflow = plan("http-cart", "http-orders", "http-orders-status:1-iteration")
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            self.assertEqual(run_workflow(workflow, self.reports), 99)
+
+        output = sys.stdout.getvalue()
+        first = f"::group::Punch step 1/3: http-cart [{workflow.steps[0].label()}]"
+        second = f"::group::Punch step 2/3: http-orders [{workflow.steps[1].label()}]"
+        self.assertEqual(output.count("::group::"), 2)
+        self.assertEqual(output.count("::endgroup::"), 2)
+        self.assertNotIn("http-orders-status [", output)
+        positions = [
+            output.index(first),
+            output.index("Workflow step 1/3: http-cart"),
+            output.index("::endgroup::"),
+            output.index(second),
+            output.index("Workflow step 2/3: http-orders"),
+            output.rindex("::endgroup::"),
+            output.index("Workflow failed at step 2 http-orders."),
+        ]
+        self.assertEqual(positions, sorted(positions))
+
+    @patch("pg.perf_workflow.execute_k6")
+    def test_a_step_that_raises_still_closes_its_log_group(self, execute) -> None:
+        execute.side_effect = RuntimeError("docker vanished")
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            with self.assertRaises(RuntimeError):
+                run_workflow(plan("http-cart", "http-orders"), self.reports)
+        output = sys.stdout.getvalue()
+        self.assertEqual(output.count("::group::"), 1)
+        self.assertEqual(output.count("::endgroup::"), 1)
+
+    @patch("pg.perf_workflow.execute_k6")
+    def test_log_groups_stay_out_of_a_local_terminal(self, execute) -> None:
+        execute.side_effect = [
+            (0, _result("http-cart", True, {"carts": 3})),
+            (0, _result("http-orders", True)),
+        ]
+        with patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            self.assertEqual(run_workflow(plan("http-cart", "http-orders"), self.reports), 0)
+        self.assertNotIn("::group::", sys.stdout.getvalue())
+        self.assertNotIn("::endgroup::", sys.stdout.getvalue())
+
     def summary_writer(self, workflow, summaries: dict):
         """Point each step's k6 summary at a temp file the fake k6 run writes."""
         for step in workflow.steps:

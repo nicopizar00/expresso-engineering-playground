@@ -33,9 +33,10 @@ import json
 import os
 import shutil
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from pg.ansi import bold, fail, header, info, pass_, warn
 from pg.jobs import JOBS
@@ -590,6 +591,19 @@ def _shortfall(record: StepRecord, plan: Plan) -> None:
             warn(message)
 
 
+@contextmanager
+def _log_group(title: str) -> Iterator[None]:
+    """A collapsible GitHub Actions log group; nothing in a local terminal."""
+    grouped = os.environ.get("GITHUB_ACTIONS") == "true"
+    if grouped:
+        print(f"::group::{title}", flush=True)
+    try:
+        yield
+    finally:
+        if grouped:
+            print("::endgroup::", flush=True)
+
+
 def run_workflow(plan: Plan, reports_dir: Path = WORKFLOW_REPORTS_DIR) -> int:
     """Run every planned step in order; stop at the first failure."""
     records: List[StepRecord] = []
@@ -599,19 +613,20 @@ def run_workflow(plan: Plan, reports_dir: Path = WORKFLOW_REPORTS_DIR) -> int:
         if exit_code != 0:
             records.append(StepRecord(step, "skipped"))
             continue
-        args = step.run_args()
-        header(f"Workflow step {step.number}/{total}: {step.name}")
-        info(f"Same as: ./dev perf:{step.name} {' '.join(args)}".rstrip())
-        print()
-        started = time.time()
-        code, result = execute_k6(
-            step.name, args, default_port=JOBS.get(step.name, BFF_PORT), interactive=False
-        )
-        record = _record(step, code, result)
-        record.seconds = round(time.time() - started, 1)
-        _collect_evidence(record, started, reports_dir)
-        if record.status == "passed":
-            _shortfall(record, plan)
+        with _log_group(f"Punch step {step.number}/{total}: {step.name} [{step.label()}]"):
+            args = step.run_args()
+            header(f"Workflow step {step.number}/{total}: {step.name}")
+            info(f"Same as: ./dev perf:{step.name} {' '.join(args)}".rstrip())
+            print()
+            started = time.time()
+            code, result = execute_k6(
+                step.name, args, default_port=JOBS.get(step.name, BFF_PORT), interactive=False
+            )
+            record = _record(step, code, result)
+            record.seconds = round(time.time() - started, 1)
+            _collect_evidence(record, started, reports_dir)
+            if record.status == "passed":
+                _shortfall(record, plan)
         records.append(record)
         exit_code = code
     write_evidence(plan, records, reports_dir)
