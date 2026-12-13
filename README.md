@@ -31,15 +31,17 @@ Expected final line:
 All 24 smoke checks passed.
 ```
 
-Add more of the stack with `./dev up web`, `./dev up viz`, `./dev up obs`, or
-`./dev up full`. Stop with `./dev down`.
+Add more of the stack with `./dev up web`, `./dev up viz`, or `./dev up full`.
+`./dev up obs` is an alias for `./dev up` (core). Stop with `./dev down`.
 
-| URL                     | Service                             | Started by     |
-| ----------------------- | ----------------------------------- | -------------- |
-| <http://localhost:3000> | Web app (single-page shell)         | `./dev up web` |
-| <http://localhost:3001> | BFF API (`/health`, `/products`, …) | `./dev up`     |
-| <http://localhost:3002> | 3D visualizer (standalone)          | `./dev up viz` |
-| <http://localhost:3030> | Grafana (admin/admin)               | `./dev up obs` |
+| URL                              | Service                             | Started by     |
+| -------------------------------- | ----------------------------------- | -------------- |
+| <http://localhost:3000>          | Web app (single-page shell)         | `./dev up web` |
+| <http://localhost:3001>          | BFF API (`/health`, `/products`, …) | `./dev up`     |
+| <http://localhost:3002>          | 3D visualizer (standalone)          | `./dev up viz` |
+| <http://localhost:3030/grafana/> | Grafana (anonymous Viewer access)   | `./dev up`     |
+
+To edit in Grafana, sign in with the admin account. `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` both default to `admin`.
 
 ## Performance testing with Punch
 

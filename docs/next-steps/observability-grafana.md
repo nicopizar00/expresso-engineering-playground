@@ -1,6 +1,9 @@
-# Observability follow-ups
+# Observability: open follow-ups
 
-See the [observability pipeline](../architecture/observability.md) for the local stack.
+> The Tempo + Prometheus + Grafana minimum is **shipped**. Current-state
+> topology lives in
+> [`../architecture/observability.md`](../architecture/observability.md). This
+> file tracks only what is _not yet_ in.
 
 ## Open threads
 
@@ -8,9 +11,19 @@ See the [observability pipeline](../architecture/observability.md) for the local
    - 5xx rate on any route (window: 5 min)
    - p95 latency on `POST /orders`
    - SSE consumer drop rate on `/visualization/events`
-2. **OpenSearch / OpenTelemetry-native APM.** Evaluate APM integration.
-3. **Trace-to-log and trace-to-profiles correlation.** Evaluate trace-to-profiles integration. See the [Grafana data sources](../architecture/observability.md#grafana) for trace-to-log links.
+2. **OpenSearch / OpenTelemetry-native APM.**
+3. **Trace-to-profiles correlation.**
 
-## Verification
+## Verification of "shipped" pieces
 
-See [smoke validation](../local-development.md#3-smoke-validation) for stack checks and [trace inspection](../architecture/observability.md#dev-hack-trace) for span trees.
+The shipped minimum (Tempo, Prometheus, Grafana, otel-contrib) is verified by:
+
+```bash
+./dev up
+./dev hack trace GET /products    # prints span tree from Tempo
+open http://localhost:3030/grafana/
+```
+
+If any of those break, the regression belongs in
+[`../architecture/observability.md`](../architecture/observability.md), not
+here.

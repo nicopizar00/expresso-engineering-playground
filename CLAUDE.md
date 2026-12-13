@@ -29,7 +29,7 @@ module pattern in
 ```bash
 cp .env.example .env
 
-./dev up            # postgres + otel-collector + bff (auto-migrate + seed; rebuilds app images whose source changed)
+./dev up            # core: postgres + otel-collector + bff + observability (auto-migrate + seed; rebuilds app images whose source changed)
 ./dev up web        # + Next.js
 ./dev up obs        # alias for core, which includes observability
 ./dev up full       # everything
