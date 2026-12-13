@@ -1,4 +1,4 @@
-"""smoke — hit every active BFF endpoint and verify status codes + SSE frame.
+"""Check BFF endpoints, SSE, and the observability stack.
 
 When the visualizer runs, it also checks that port 3002 (and, when the web
 app runs too, its /viz proxy) serves the scene files in the working tree,
@@ -9,15 +9,29 @@ browser cache otherwise makes the two surfaces run different scene code.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import http.cookiejar
+import json
+import os
 import secrets
+import time
 import urllib.parse
+import urllib.request
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from pg.ansi import dim, fail, green, header, info, pass_, red
 from pg.http import HttpError, read_sse_data_frame, request_bytes, request_json
-from pg.paths import API_BASE, REPO_ROOT, VIZ_PORT, WEB_PORT
+from pg.paths import (
+    API_BASE,
+    GRAFANA_PORT,
+    LOKI_PORT,
+    PROMETHEUS_PORT,
+    REPO_ROOT,
+    VIZ_PORT,
+    WEB_PORT,
+)
 from pg.ports import port_in_use
 
 SCENE_ROOT = REPO_ROOT / "apps" / "visualizer-3d" / "public"
@@ -55,6 +69,143 @@ def _expect(
         )
 
     return go
+
+
+def _session_hash(sid: str) -> str:
+    return hashlib.sha256(sid.encode("utf-8")).hexdigest()[:8]
+
+
+def _has_hashed_cart_add(lines: Sequence[str], sid: str) -> bool:
+    marker = f"session={_session_hash(sid)}"
+    return any("cart add " in line and marker in line.split() for line in lines)
+
+
+def _assert_redacted(lines: Sequence[str], sid: str) -> None:
+    if any(sid in line for line in lines):
+        raise HttpError("Loki cart add logs contain the raw session ID")
+    if not _has_hashed_cart_add(lines, sid):
+        raise HttpError("Loki has no cart add log with this session's hash")
+
+
+def _grafana_admin_get(url: str, accept: str) -> bytes:
+    user = os.environ.get("GRAFANA_ADMIN_USER") or "admin"
+    password = os.environ.get("GRAFANA_ADMIN_PASSWORD") or "admin"
+    credentials = base64.b64encode(f"{user}:{password}".encode("utf-8")).decode("ascii")
+    request = urllib.request.Request(url, headers={"Accept": accept})
+    request.add_unredirected_header("Authorization", f"Basic {credentials}")
+    with urllib.request.urlopen(request, timeout=5.0) as response:
+        if response.status != 200:
+            raise HttpError(f"Expected HTTP 200, got {response.status}")
+        return response.read()
+
+
+def _grafana_datasource_health(grafana: str) -> None:
+    for uid in ("prometheus", "tempo", "loki"):
+        try:
+            if uid == "tempo":
+                # Grafana 11.3's Tempo plugin does not implement the health endpoint.
+                echo = _grafana_admin_get(
+                    f"{grafana}/datasources/proxy/uid/tempo/api/echo", "text/plain"
+                )
+                if echo.strip() != b"echo":
+                    raise HttpError("expected proxy response 'echo'")
+                continue
+            url = f"{grafana}/datasources/uid/{uid}/health"
+            payload = json.loads(_grafana_admin_get(url, "application/json"))
+            if not isinstance(payload, dict) or payload.get("status") != "OK":
+                raise HttpError("expected health status OK")
+        except (OSError, ValueError, HttpError) as err:
+            raise HttpError(f"{uid}: {err}") from err
+
+
+def _query_result(url: str, result_type: str, timeout: float) -> list:
+    _, payload = request_json(url, expect_status=200, timeout=timeout)
+    if not isinstance(payload, dict) or payload.get("status") != "success":
+        raise HttpError("Expected a successful query response")
+    data = payload.get("data")
+    if not isinstance(data, dict) or data.get("resultType") != result_type:
+        raise HttpError(f"Expected a {result_type} query result")
+    result = data.get("result")
+    if not isinstance(result, list):
+        raise HttpError("Expected query result array")
+    return result
+
+
+def _poll(check: Callable[[float], bool], missing: str) -> None:
+    deadline = time.monotonic() + 30.0
+    while (remaining := deadline - time.monotonic()) > 0:
+        if check(min(5.0, remaining)):
+            return
+        time.sleep(max(0.0, min(1.0, deadline - time.monotonic())))
+    raise HttpError(missing)
+
+
+def _observability_checks(jar: http.cookiejar.CookieJar) -> List[bool]:
+    grafana = f"http://localhost:{GRAFANA_PORT}/grafana/api"
+
+    def grafana_health() -> None:
+        _, payload = request_json(f"{grafana}/health", expect_status=200)
+        if not isinstance(payload, dict) or payload.get("database") != "ok":
+            raise HttpError("Grafana database is not ok")
+
+    def dashboards() -> None:
+        for uid in ("expresso-health", "expresso-load"):
+            try:
+                request_json(f"{grafana}/dashboards/uid/{uid}", expect_status=200)
+            except HttpError as err:
+                raise HttpError(f"{uid}: {err}") from err
+
+    def prometheus(query: str, timeout: float = 5.0) -> list:
+        params = urllib.parse.urlencode({"query": query})
+        return _query_result(
+            f"http://localhost:{PROMETHEUS_PORT}/api/v1/query?{params}", "vector", timeout
+        )
+
+    def bff_metric() -> None:
+        metric = 'http_server_request_duration_seconds_count{service_name="bff"}'
+        _poll(
+            lambda timeout: bool(prometheus(metric, timeout)),
+            "Prometheus has no BFF HTTP request series after 30 s",
+        )
+
+    def postgres_metric() -> None:
+        samples = prometheus("pg_up")
+        if not samples or any(float(sample["value"][1]) != 1 for sample in samples):
+            raise HttpError("Expected pg_up = 1")
+
+    def loki_redaction() -> None:
+        sid = next((cookie.value for cookie in jar if cookie.name == "sid"), None)
+        if not sid:
+            raise HttpError("No sid cookie from the BFF cart flow")
+        params = urllib.parse.urlencode(
+            {"query": '{service_name="bff"} |= "cart add"', "since": "15m", "limit": 1000}
+        )
+        url = f"http://localhost:{LOKI_PORT}/loki/api/v1/query_range?{params}"
+
+        def find_cart_add(timeout: float) -> bool:
+            streams = _query_result(url, "streams", timeout)
+            lines = [entry[1] for stream in streams for entry in stream["values"]]
+            if any(sid in line for line in lines) or _has_hashed_cart_add(lines, sid):
+                _assert_redacted(lines, sid)
+                return True
+            return False
+
+        _poll(find_cart_add, "Loki has no cart add log with this session's hash after 30 s")
+
+    def web_proxy() -> None:
+        request_json(f"http://localhost:{WEB_PORT}/grafana/api/health", expect_status=200)
+
+    observability_results = [
+        _check("Grafana health", grafana_health),
+        _check("Grafana dashboards", dashboards),
+        _check("Grafana data source health", lambda: _grafana_datasource_health(grafana)),
+        _check("Prometheus BFF HTTP request metric", bff_metric),
+        _check("Prometheus pg_up", postgres_metric),
+        _check("Loki cart add session redaction", loki_redaction),
+    ]
+    if port_in_use(WEB_PORT):
+        observability_results.append(_check("Web Grafana proxy health", web_proxy))
+    return observability_results
 
 
 def _scene_file_mismatches(base_url: str, root: Path, fetch: Fetch) -> List[str]:
@@ -408,6 +559,8 @@ def run() -> int:
 
     results.append(_check("GET  /visualization/events (SSE)", sse))
 
+    results.extend(_observability_checks(jar))
+
     # Visualizer checks: only for the surfaces that are running. The /viz
     # check needs both ports, so `./dev up web` without the visualizer stays
     # green.
@@ -455,7 +608,7 @@ def run() -> int:
         return 0
     print(red(f"{passed}/{total} smoke checks passed."))
     print()
-    print(dim("Ensure the BFF is running: ./dev up"))
+    print(dim("Start the stack with ./dev up and inspect services with ./dev status"))
     if not all(scene_results):
         print(
             dim(
