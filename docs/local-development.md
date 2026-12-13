@@ -63,6 +63,12 @@ curl -s http://localhost:3001/visualization | jq '.items | length'
 
 Smoke runs the core API checks and six observability checks. It verifies Grafana health, both dashboards, and the data sources, including Tempo at `/api/datasources/proxy/uid/tempo/api/echo`. It also checks the BFF request metric, `pg_up`, and Loki session redaction. See `scripts/pg/smoke.py`.
 
+Expected final line with the core stack:
+
+```
+All 30 smoke checks passed.
+```
+
 | Running target | Expected checks | Additional coverage                           |
 | -------------- | --------------- | --------------------------------------------- |
 | `core`         | 30              | API and observability                         |
