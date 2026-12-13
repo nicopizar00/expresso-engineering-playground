@@ -1,5 +1,5 @@
 import { ROOM } from "../objects/room.js";
-import { STACK_STEP } from "./stack-layout.js";
+import { COLUMN_HEIGHT, STACK_STEP } from "./stack-layout.js";
 
 const BASE = { position: [1.5, 0.8, 2.0], target: [0, 0.3, 0] };
 const DEG = Math.PI / 180;
@@ -50,79 +50,6 @@ function fits(planes, supports, start, position, padding) {
       dot(plane, position) >=
       supports[index][start] + (index === 0 ? 0.1 : padding),
   );
-}
-
-function blocksTop({ min, max }, position, top) {
-  let entry = 0;
-  let exit = 1;
-  for (let axis = 0; axis < 3; axis++) {
-    const offset = top[axis] - position[axis];
-    if (offset === 0) {
-      if (position[axis] < min[axis] || position[axis] > max[axis])
-        return false;
-      continue;
-    }
-    const near = (min[axis] - position[axis]) / offset;
-    const far = (max[axis] - position[axis]) / offset;
-    entry = Math.max(entry, Math.min(near, far));
-    exit = Math.min(exit, Math.max(near, far));
-    if (entry > exit) return false;
-  }
-  return entry < 1;
-}
-
-function ceilingPose(
-  boxes,
-  planes,
-  supports,
-  position,
-  lower,
-  upper,
-  padding,
-  clearTop,
-) {
-  const newest = boxes.length - 1;
-  const { min, max } = boxes[newest];
-  const top = [(min[0] + max[0]) / 2, max[1], (min[2] + max[2]) / 2];
-  const older = boxes.slice(0, newest);
-  const visible = (eye) =>
-    !clearTop || older.every((box) => !blocksTop(box, eye, top));
-  if (clearTop && visible(position)) return;
-
-  // At the ceiling, a lateral shift can clear a sightline blocked from the center.
-  const xSteps = Math.max(1, Math.ceil((upper[0] - lower[0]) / 0.1));
-  const zSteps = Math.max(1, Math.ceil((upper[2] - lower[2]) / 0.1));
-  let best;
-  let firstKept = newest + 1;
-  let shift = Infinity;
-  for (let xi = 0; xi <= xSteps; xi++) {
-    const x = lerp(lower[0], upper[0], xi / xSteps);
-    for (let zi = 0; zi <= zSteps; zi++) {
-      const z = lerp(lower[2], upper[2], zi / zSteps);
-      const eye = [x, upper[1], z];
-      if (
-        !fits(planes, supports, Math.min(firstKept, newest), eye, padding) ||
-        !visible(eye)
-      )
-        continue;
-
-      // For a fixed eye, removing older boxes can only improve the fit.
-      let low = 0;
-      let high = Math.min(firstKept, newest);
-      while (low < high) {
-        const middle = Math.floor((low + high) / 2);
-        if (fits(planes, supports, middle, eye, padding)) high = middle;
-        else low = middle + 1;
-      }
-      const nextShift = Math.hypot(x - position[0], z - position[2]);
-      if (low < firstKept || nextShift < shift) {
-        firstKept = low;
-        shift = nextShift;
-        best = eye;
-      }
-    }
-  }
-  if (best) return { position: best, fittedColumns: boxes.length - firstKept };
 }
 
 function suffixCenters(boxes) {
@@ -182,11 +109,20 @@ function fit(
     return projections.get(tiltDeg);
   }
 
+  const tallest = boxes.reduce(
+    (height, box) =>
+      box.max[1] - box.min[1] > (COLUMN_HEIGHT - 0.5) * STACK_STEP
+        ? Math.max(height, box.max[1])
+        : height,
+    -Infinity,
+  );
+  const eyeFloor = Math.min(tallest + 0.3, upper[1]);
   const baseProjection = projection(baseTilt);
   const basePosition = inRoom(base.position);
   if (
     !boxes.length ||
-    (minimum <= baseDistance &&
+    (basePosition[1] >= eyeFloor &&
+      minimum <= baseDistance &&
       fits(
         baseProjection.planes,
         baseProjection.supports,
@@ -212,91 +148,59 @@ function fit(
   }
 
   const centers = suffixCenters(boxes);
-  const firstDistance = baseDistance + DISTANCE_STEP;
+  const firstDistance = Math.max(minimum, baseDistance + DISTANCE_STEP);
   const limit = Math.max(
     firstDistance,
     Math.hypot(...upper.map((value, axis) => value - lower[axis])),
   );
-  for (const padding of [margin, 0]) {
-    // A suffix keeps the newest column even when the room cuts off the stack.
-    for (let start = 0; start < boxes.length; start++) {
-      for (
-        let distance = firstDistance;
-        distance <= limit;
-        distance += DISTANCE_STEP
-      ) {
-        const tiltDeg = lerp(
-          baseTilt,
-          maxTiltDeg,
-          clamp(Math.max(distance, minimum) - baseDistance, 0, 1),
-        );
-        const { back, planes, supports } = projection(tiltDeg);
-        const position = inRoom(
-          centers[start].map((value, axis) => value + distance * back[axis]),
-        );
-        if (fits(planes, supports, start, position, padding)) {
-          if (boxes.length > 1) {
-            const ceiling = projection(maxTiltDeg);
-            const clear = ceilingPose(
-              boxes,
-              ceiling.planes,
-              ceiling.supports,
-              position,
-              lower,
-              upper,
-              padding,
-              true,
-            );
-            if (clear) {
-              return makePose(
-                clear.position,
-                ceiling.back,
-                Math.max(distance, minimum, baseDistance + 1),
-                maxTiltDeg,
-                clear.fittedColumns,
-              );
-            }
-          }
-          return makePose(
-            position,
-            back,
-            Math.max(distance, minimum),
-            tiltDeg,
-            boxes.length - start,
-          );
-        }
-      }
+
+  function fitCenter(center, start, padding, slot) {
+    for (
+      let distance = firstDistance;
+      distance <= limit;
+      distance += DISTANCE_STEP
+    ) {
+      const tiltDeg = lerp(
+        baseTilt,
+        maxTiltDeg,
+        clamp(distance - baseDistance, 0, 1),
+      );
+      const { back, planes, supports } = projection(tiltDeg);
+      const position = inRoom(
+        center.map((value, axis) => value + distance * back[axis]),
+      );
+      if (position[1] < eyeFloor) continue;
+
+      const actualDistance = Math.hypot(
+        ...position.map((value, axis) => value - center[axis]),
+      );
+      if (actualDistance < minimum - 1e-9) continue;
+      const bounds = slot
+        ? planes.map((plane) => suffixSupports([slot], plane))
+        : supports;
+      if (!fits(planes, bounds, start, position, padding)) continue;
+
+      const pose = makePose(
+        position,
+        back,
+        actualDistance,
+        tiltDeg,
+        slot ? 0 : boxes.length - start,
+      );
+      if (Math.abs(actualDistance - distance) < 1e-9) pose.target = [...center];
+      return pose;
     }
   }
 
-  // Once the eye reaches a wall, slide along the ceiling to find the newest slot.
-  const { back, planes, supports } = projection(maxTiltDeg);
-  const center = centers.at(-1);
-  const position = inRoom(
-    center.map((value, axis) => value + firstDistance * back[axis]),
-  );
-  const ceiling = ceilingPose(
-    boxes,
-    planes,
-    supports,
-    position,
-    lower,
-    upper,
-    0,
-    false,
-  );
-  const distance = Math.max(firstDistance, minimum, baseDistance + 1);
-  if (ceiling) {
-    return makePose(
-      ceiling.position,
-      back,
-      distance,
-      maxTiltDeg,
-      ceiling.fittedColumns,
-    );
+  // Keep all columns if they fit. Only the room limits can force an older column out.
+  for (let start = 0; start < boxes.length; start++) {
+    const padded = fitCenter(centers[start], start, margin);
+    if (padded) return padded;
+    const unpadded = fitCenter(centers[start], start, 0);
+    if (unpadded) return unpadded;
   }
 
-  // Near a wall, the full column may be taller than the view. Keep its top slot.
+  // A full column can exceed the view near a wall even if its top slot fits.
   const newest = boxes.at(-1);
   const slot = {
     min: [
@@ -306,19 +210,38 @@ function fit(
     ],
     max: newest.max,
   };
-  const slotSupports = planes.map((plane) => suffixSupports([slot], plane));
   const slotCenter = slot.min.map(
     (value, axis) => (value + slot.max[axis]) / 2,
   );
+  const top = fitCenter(slotCenter, 0, 0, slot);
+  if (top) return top;
+
+  const { back, planes } = projection(maxTiltDeg);
+  const slotSupports = planes.map((plane) => suffixSupports([slot], plane));
+  // Keep the smallest clip-plane overflow when the room cannot fit the slot.
+  let bestPosition = inRoom(
+    slotCenter.map((value, axis) => value + firstDistance * back[axis]),
+  );
+  bestPosition[1] = Math.max(bestPosition[1], eyeFloor);
+  let bestOverflow = Infinity;
   for (let offset = firstDistance; offset > 0; offset -= DISTANCE_STEP) {
     const eye = inRoom(
       slotCenter.map((value, axis) => value + offset * back[axis]),
     );
-    if (fits(planes, slotSupports, 0, eye, 0)) {
-      return makePose(eye, back, distance, maxTiltDeg, 0);
+    eye[1] = Math.max(eye[1], eyeFloor);
+    const overflow = Math.max(
+      ...planes.map(
+        (plane, index) =>
+          slotSupports[index][0] + (index === 0 ? 0.1 : 0) - dot(plane, eye),
+      ),
+    );
+    if (overflow <= 0) return makePose(eye, back, firstDistance, maxTiltDeg, 0);
+    if (overflow < bestOverflow) {
+      bestOverflow = overflow;
+      bestPosition = eye;
     }
   }
-  return makePose(position, back, distance, maxTiltDeg, 0);
+  return makePose(bestPosition, back, firstDistance, maxTiltDeg, 0);
 }
 
 export function createStackCamera({

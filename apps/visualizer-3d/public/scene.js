@@ -7,6 +7,7 @@
 //   • objects/room.js       — room and floor grid
 //   • objects/espresso-cup.js — Classic Espresso (ESPRESSO_CFG dev entry)
 //   • objects/steam.js      — animated steam puffs
+//   • layout/stack-camera.js — room-limited camera framing and glide
 //   • layout/stack-layout.js — spiral grid and cup slots
 //   • layout/stack-render.js — falling cups and shared stack meshes
 //   • transport.js          — SSE primary + polling fallback

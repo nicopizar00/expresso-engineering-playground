@@ -41,7 +41,8 @@ type CameraLab = {
   resize: (aspect: number) => void;
   update: (now: number) => void;
   newestBounds: () => Point[];
-  newestTopOccluded: () => boolean;
+  slotBounds: () => Point[][];
+  stackBounds: () => { center: Point; tallestTop: number; columns: number };
   drawCalls: () => number;
 };
 
@@ -343,39 +344,65 @@ test("the camera holds the art-direction view while the stack fits", async ({
 test("the camera rises and pulls back once the stack outgrows the view", async ({
   page,
 }) => {
-  const { base, pose, bounds, occluded } = await cameraBody(page).evaluate(
-    () => {
-      const lab = window.__hotCupTest.camera(1.6);
-      lab.land(60);
-      lab.update(0);
-      lab.update(1000);
-      return {
-        base: lab.base,
-        pose: lab.pose(),
-        bounds: lab.newestBounds(),
-        occluded: lab.newestTopOccluded(),
-      };
-    },
-  );
-  expect(pose.position[1]).toBeGreaterThan(base.position[1]);
-  expect(pose.distance).toBeGreaterThan(base.distance);
-  expect(pose.tiltDeg).toBeGreaterThan(base.tiltDeg);
-  expect(pose.tiltDeg).toBeLessThanOrEqual(40);
-  expectInFrame(bounds);
-  expect(occluded).toBe(false);
-});
-
-test("the camera never moves closer", async ({ page }) => {
-  const { before, after } = await cameraBody(page).evaluate(() => {
+  const { base, pose, bounds, stack } = await cameraBody(page).evaluate(() => {
     const lab = window.__hotCupTest.camera(1.6);
     lab.land(60);
     lab.update(0);
     lab.update(1000);
-    const before = lab.pose().distance;
-    lab.resize(2);
-    return { before, after: lab.pose().distance };
+    return {
+      base: lab.base,
+      pose: lab.pose(),
+      bounds: lab.newestBounds(),
+      stack: lab.stackBounds(),
+    };
   });
-  expect(after).toBeGreaterThanOrEqual(before);
+  expect(pose.position[1]).toBeGreaterThan(stack.tallestTop + 0.29);
+  expect(pose.distance).toBeGreaterThan(base.distance);
+  expect(pose.tiltDeg).toBeGreaterThan(base.tiltDeg);
+  expect(pose.tiltDeg).toBeLessThanOrEqual(40);
+  expect(pose.fittedColumns).toBe(stack.columns);
+  expectInFrame(bounds);
+});
+
+const distanceBetween = (a: Point, b: Point) =>
+  Math.hypot(...a.map((value, index) => value - b[index]!));
+const eyeDistance = (pose: CameraPose) =>
+  distanceBetween(pose.position, pose.target);
+
+test("the camera never moves closer", async ({ page }) => {
+  const { before, after, center } = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(0.6);
+    lab.land(40);
+    lab.update(0);
+    lab.update(1000);
+    const before = lab.pose();
+    lab.resize(1.6);
+    return { before, after: lab.pose(), center: lab.stackBounds().center };
+  });
+  expect(eyeDistance(after)).toBeGreaterThanOrEqual(eyeDistance(before) - 1e-6);
+  expect(distanceBetween(after.position, center)).toBeGreaterThanOrEqual(
+    distanceBetween(before.position, center) - 1e-6,
+  );
+  expect(distanceBetween(after.target, center)).toBeLessThanOrEqual(1e-6);
+});
+
+test("the camera never moves closer as the stack grows", async ({ page }) => {
+  const poses = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(1.6);
+    return Array.from({ length: 28 }, (_, index) => {
+      lab.land(54 + index);
+      lab.update(index * 2000);
+      lab.update(index * 2000 + 1000);
+      return { pose: lab.pose(), center: lab.stackBounds().center };
+    });
+  });
+  let previous = 0;
+  for (const { pose, center } of poses) {
+    const distance = eyeDistance(pose);
+    expect(distance).toBeGreaterThanOrEqual(previous - 1e-6);
+    expect(distanceBetween(pose.target, center)).toBeLessThanOrEqual(1e-6);
+    previous = distance;
+  }
 });
 
 test("a narrow resize keeps the newest cup in frame", async ({ page }) => {
@@ -384,12 +411,29 @@ test("a narrow resize keeps the newest cup in frame", async ({ page }) => {
     lab.land(200);
     lab.update(0);
     lab.update(1000);
-    const before = lab.pose().distance;
+    const before = lab.pose();
     lab.resize(0.6);
-    return { before, after: lab.pose().distance, bounds: lab.newestBounds() };
+    return { before, after: lab.pose(), bounds: lab.newestBounds() };
   });
-  expect(after).toBeGreaterThanOrEqual(before);
+  expect(eyeDistance(after)).toBeGreaterThanOrEqual(eyeDistance(before) - 1e-6);
   expectInFrame(bounds);
+});
+
+test("the camera frames every column mid-room", async ({ page }) => {
+  const { pose, stack, slots } = await cameraBody(page).evaluate(() => {
+    const lab = window.__hotCupTest.camera(1.6);
+    lab.land(200);
+    lab.update(0);
+    lab.update(1000);
+    return {
+      pose: lab.pose(),
+      stack: lab.stackBounds(),
+      slots: lab.slotBounds(),
+    };
+  });
+  expect(pose.fittedColumns).toBe(stack.columns);
+  expect(slots).toHaveLength(200);
+  for (const bounds of slots) expectInFrame(bounds);
 });
 
 test("the camera stays inside the room at 2,000 cups", async ({ page }) => {
@@ -422,12 +466,10 @@ test("the camera glides instead of cutting", async ({ page }) => {
       return { start, firstFrame: lab.pose().position, target };
     },
   );
-  const distance = (a: Point, b: Point) =>
-    Math.hypot(...a.map((value, index) => value - b[index]!));
-  expect(distance(start, target)).toBeGreaterThan(0);
-  expect(distance(start, firstFrame)).toBeGreaterThan(0);
-  expect(distance(start, firstFrame)).toBeLessThan(
-    distance(start, target) * 0.2,
+  expect(distanceBetween(start, target)).toBeGreaterThan(0);
+  expect(distanceBetween(start, firstFrame)).toBeGreaterThan(0);
+  expect(distanceBetween(start, firstFrame)).toBeLessThan(
+    distanceBetween(start, target) * 0.2,
   );
 });
 
@@ -502,14 +544,24 @@ window.__hotCupTest.camera = (aspect) => {
   let count = 0;
   let now = 0;
 
-  function slotBox(cup) {
-    const column = stack.columnBoxes()[cup.column];
-    const height = column.max[1] - landingY(stack.cups().findLast(other => other.column === cup.column).level);
+  function projectSlot(cup, columns, columnTops) {
+    const column = columns[cup.column];
+    const height = column.max[1] - landingY(columnTops[cup.column]);
     const y = landingY(cup.level);
-    return new THREE.Box3(
-      new THREE.Vector3(column.min[0], y, column.min[2]),
-      new THREE.Vector3(column.max[0], y + height, column.max[2]),
+    return [column.min[0], column.max[0]].flatMap(x =>
+      [y, y + height].flatMap(y =>
+        [column.min[2], column.max[2]].map(z =>
+          new THREE.Vector3(x, y, z).project(labCamera).toArray()),
+      ),
     );
+  }
+
+  function projectSlots(cups) {
+    labCamera.updateMatrixWorld();
+    const columns = stack.columnBoxes();
+    const tops = [];
+    for (const cup of stack.cups()) tops[cup.column] = cup.level;
+    return cups.map(cup => projectSlot(cup, columns, tops));
   }
 
   return {
@@ -536,28 +588,17 @@ window.__hotCupTest.camera = (aspect) => {
     },
     resize: (aspect) => cameraRig.resize(aspect, stack.columnBoxes()),
     update: (now) => cameraRig.update(stack.columnBoxes(), now),
-    newestBounds() {
-      labCamera.updateMatrixWorld();
-      const { min, max } = slotBox(stack.cups().at(-1));
-      return [min.x, max.x].flatMap(x =>
-        [min.y, max.y].flatMap(y =>
-          [min.z, max.z].map(z => new THREE.Vector3(x, y, z).project(labCamera).toArray()),
-        ),
-      );
-    },
-    newestTopOccluded() {
-      const newest = stack.cups().at(-1);
-      const box = slotBox(newest);
-      const top = box.getCenter(new THREE.Vector3());
-      top.y = box.max.y;
-      const origin = labCamera.position;
-      const direction = top.clone().sub(origin);
-      const distance = direction.length();
-      const ray = new THREE.Ray(origin, direction.normalize());
-      return stack.cups().slice(0, -1).some(cup => {
-        const hit = ray.intersectBox(slotBox(cup), new THREE.Vector3());
-        return hit && origin.distanceTo(hit) < distance - 1e-6;
-      });
+    newestBounds: () => projectSlots([stack.cups().at(-1)])[0],
+    slotBounds: () => projectSlots(stack.cups()),
+    stackBounds() {
+      const columns = stack.columnBoxes();
+      const min = [0, 1, 2].map(axis => Math.min(...columns.map(box => box.min[axis])));
+      const max = [0, 1, 2].map(axis => Math.max(...columns.map(box => box.max[axis])));
+      return {
+        center: min.map((value, axis) => (value + max[axis]) / 2),
+        tallestTop: max[1],
+        columns: columns.length,
+      };
     },
     drawCalls() {
       renderer.render(labScene, labCamera);
