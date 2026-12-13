@@ -426,20 +426,20 @@ Expected:
   and the stage header shows a Ready badge.
 - Both `/viz` files return 200. The standalone page shows its status line as
   `live (sse)`.
-- With an empty cart the embedded room has no hero cup.
+- A newly loaded room starts with an empty stack.
 - Open Standalone opens `http://localhost:3002`.
 - The iframe is the same DOM node after every switch.
 
 Pass criterion: the scene is embedded through the web app and survives every
 section switch.
 
-### WEB-UAT-14: the scene follows the cart and new orders
+### WEB-UAT-14: placed orders appear in the scene
 
 Preconditions: WEB-UAT-13 passes; the standalone tab stays open.
 
 Steps:
 
-1. In Catalog, click Add.
+1. In Catalog, click Add and check the embedded stage and standalone tab.
 2. Wait 35 s without touching the page, then place the order as Guest.
 3. Watch the embedded stage and the standalone tab.
 4. Click Reload in the stage header.
@@ -449,18 +449,16 @@ Steps:
 
 Expected:
 
-- Within a second of Add, one Cup of Coffee appears in the foreground of the
-  embedded scene, without Reload.
-- After Place Order the foreground cup leaves, and one smaller cup falls and
-  lands in both the embedded scene and the standalone tab within a few
-  seconds, without Reload.
-- Reload redraws the room with no foreground cup and no falling cup.
-- The second window's order drops one smaller cup in the first window's
+- Add puts no cup in either room.
+- Place Order drops one cup onto the stack in both the embedded scene and the
+  standalone tab within a few seconds, without Reload.
+- Reload in the stage header starts the embedded room with an empty stack.
+- The second window's order drops one cup onto the stack in the first window's
   embedded scene within a few seconds. The 35 s wait does not change this:
   the scene's stream outlives a quiet spell.
 
-Pass criterion: the scene reacts to selecting and ordering the cup, and to
-another visitor's order after a quiet spell, without a manual reload.
+Pass criterion: cups appear for placed orders, including another visitor's
+order after a quiet spell, without a manual reload.
 
 ## Journey 10: accounts
 

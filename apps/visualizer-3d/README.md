@@ -56,6 +56,10 @@ interface VisualizationScene {
 }
 ```
 
+The contract describes domain meaning independently of its visual
+representation. The visualizer owns mesh, colour, and layout choices.
+[Stack renderer](public/layout/stack-render.js)
+
 The scene uses `recentOrders` to populate the [placed-order stack](../../docs/next-steps/catalog-cup-and-order-stack.md).
 If the BFF is unreachable on first load, the stage stays empty and the HUD
 reads `offline` until a real snapshot arrives.
