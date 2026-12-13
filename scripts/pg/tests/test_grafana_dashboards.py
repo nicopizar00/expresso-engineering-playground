@@ -95,5 +95,48 @@ class GrafanaDashboardTests(unittest.TestCase):
                 selector = f'__name__=~"k6_(browser_)?http_req_failed{suffix}"'
                 self.assertIn(selector, expressions[0])
 
+    def test_recent_bff_traces_exclude_health_probes(self):
+        panel = self.panel("expresso-health", "Recent BFF traces")
+        self.assertIn(
+            'span.http.route != "/health"',
+            panel["targets"][0]["query"],
+        )
+
+    def test_bff_warning_and_error_stat_describes_empty_results(self):
+        panel = self.panel("expresso-health", "BFF warnings and errors")
+        self.assertEqual(panel["type"], "stat")
+        self.assertEqual(panel["fieldConfig"]["defaults"]["noValue"], "No errors")
+        self.assertEqual(panel["targets"][0]["queryType"], "instant")
+        self.assertEqual(
+            panel["targets"][0]["expr"],
+            'sum(count_over_time({service_name="bff"} | severity_text=~"ERROR|WARN" [$__range]))',
+        )
+
+    def test_load_iteration_rate_is_a_time_series_by_job(self):
+        panel = self.panel("expresso-load", "Iterations per second")
+        self.assertEqual(panel["type"], "timeseries")
+        self.assertEqual(panel["fieldConfig"]["defaults"]["unit"], "ops")
+        target = panel["targets"][0]
+        self.assertTrue(target["range"])
+        self.assertEqual(
+            target["expr"],
+            'sum by (punch_job) (rate(k6_iterations_total{service_name="k6",'
+            'punch_job=~"$punch_job",punch_run_id=~"$punch_run_id"}[$__rate_interval]))',
+        )
+
+    def test_load_iterations_stat_shows_the_selected_run_total(self):
+        panel = self.panel("expresso-load", "Iterations")
+        self.assertEqual(panel["type"], "stat")
+        target = panel["targets"][0]
+        self.assertTrue(target["instant"])
+        self.assertIn("increase(k6_iterations_total", target["expr"])
+        self.assertIn('punch_run_id=~"$punch_run_id"', target["expr"])
+        self.assertNotIn("$__range_s", target["expr"])
+
+    def panel(self, dashboard, title):
+        panels = [panel for panel in self.dashboard(dashboard)["panels"] if panel["title"] == title]
+        self.assertEqual(len(panels), 1, title)
+        return panels[0]
+
     def test_bff_overview_is_gone(self):
         self.assertNotIn("bff-overview", self.dashboards)

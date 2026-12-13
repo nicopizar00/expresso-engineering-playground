@@ -72,8 +72,8 @@ All 30 smoke checks passed.
 | Running target | Expected checks | Additional coverage                           |
 | -------------- | --------------- | --------------------------------------------- |
 | `core`         | 30              | API and observability                         |
-| `web`          | 31              | Grafana health through the web proxy          |
-| `full`         | 34              | Web Grafana proxy and three visualizer checks |
+| `web`          | 33              | Grafana proxy health, query, and admin denial |
+| `full`         | 36              | Web Grafana proxy and three visualizer checks |
 
 The visualizer checks compare the standalone and proxied scene files with `apps/visualizer-3d/public` and check the standalone nginx SSE stream. A file mismatch indicates a difference between the running app and the working tree.
 

@@ -79,16 +79,17 @@ flowchart LR
 
 ## 4. Local developer validation
 
-Before any of the layers above, `pnpm pg:smoke` (alias `./dev smoke`)
-provides a fast developer-loop validation: 24 checks across the active BFF
-endpoints (`/health`, `/products*`, cart CRUD, `POST /orders`, `/orders*`, `/me*`,
-`/visualization`) **plus a Server-Sent Events frame assertion** against
-`/visualization/events`. Asserts `200/201/202` and a non-empty `data:` frame
-within a deadline. It is the local equivalent of a smoke E2E test and is what
-the rest of the pipeline plugs into. When the visualizer runs, two more checks
-compare the scene files that port 3002 and the web app's `/viz` proxy serve
-with the working tree, and a third reads an SSE frame through nginx on port
-3002.
+`pnpm pg:smoke` (alias `./dev smoke`) runs 30 checks on the core stack,
+including six observability checks. The BFF checks cover `/health`,
+`/products*`, cart CRUD, `POST /orders`, `/orders*`, `/me*`, and
+`/visualization`. HTTP checks assert the expected 200, 201, or 202 status.
+The SSE check expects a non-empty `data:` frame from
+`/visualization/events` within a deadline.
+
+When the visualizer runs, smoke checks compare the standalone scene files
+with the working tree and read an SSE frame through nginx on port 3002.
+When the web app also runs, smoke checks compare the scene files served by
+its `/viz` proxy.
 
 ## 5. Testability principles
 

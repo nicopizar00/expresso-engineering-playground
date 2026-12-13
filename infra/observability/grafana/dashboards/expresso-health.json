@@ -301,7 +301,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No traffic",
+          "noValue": "No data",
           "color": {
             "mode": "palette-classic"
           },
@@ -327,7 +327,7 @@
       "id": 7,
       "type": "table",
       "title": "Recent BFF traces",
-      "description": "Up to 20 traces with at least one BFF span in the selected time range.",
+      "description": "Up to 20 traces with a BFF span whose HTTP route is not /health.",
       "gridPos": {
         "x": 10,
         "y": 12,
@@ -345,7 +345,7 @@
             "uid": "tempo"
           },
           "queryType": "traceql",
-          "query": "{ resource.service.name = \"bff\" }",
+          "query": "{ resource.service.name = \"bff\" && span.http.route != \"/health\" }",
           "limit": 20,
           "refId": "A"
         }
@@ -353,11 +353,68 @@
       "fieldConfig": {
         "defaults": {
           "unit": "none",
-          "noValue": "No traffic"
+          "noValue": "No traces"
         },
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "BFF warnings and errors",
+      "description": "BFF log records with severity ERROR or WARN in the selected time range.",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 6,
+        "h": 9
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service_name=\"bff\"} | severity_text=~\"ERROR|WARN\" [$__range]))",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No errors",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
     },
     {
       "id": 8,
@@ -365,9 +422,9 @@
       "title": "BFF warning and error logs",
       "description": "BFF log records whose OpenTelemetry severity text is ERROR or WARN.",
       "gridPos": {
-        "x": 0,
+        "x": 6,
         "y": 21,
-        "w": 24,
+        "w": 18,
         "h": 9
       },
       "datasource": {
@@ -389,8 +446,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
-          "noValue": "No errors"
+          "unit": "none"
         },
         "overrides": []
       },

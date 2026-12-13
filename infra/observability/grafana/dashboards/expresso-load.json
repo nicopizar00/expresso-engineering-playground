@@ -122,8 +122,8 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Iterations per second",
-      "description": "Completed k6 iterations divided by the number of seconds in the selected dashboard time range.",
+      "title": "Iterations",
+      "description": "Completed k6 iterations for the selected jobs and runs in the dashboard time range.",
       "gridPos": {
         "x": 8,
         "y": 0,
@@ -140,7 +140,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum ((last_over_time(k6_iterations_total{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__range]) unless present_over_time(k6_iterations_total{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[5m] offset $__range))\nor increase(k6_iterations_total{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__range])) > 0) / $__range_s",
+          "expr": "(sum ((last_over_time(k6_iterations_total{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__range]) unless present_over_time(k6_iterations_total{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[5m] offset $__range))\nor increase(k6_iterations_total{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__range])) > 0)",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -149,7 +149,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "noValue": "No traffic"
         },
         "overrides": []
@@ -212,13 +212,66 @@
       }
     },
     {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Iterations per second",
+      "description": "Completed k6 iterations per second by job for the selected runs.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (punch_job) (rate(k6_iterations_total{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval]))",
+          "legendFormat": "{{punch_job}}",
+          "instant": false,
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "noValue": "No traffic",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
       "id": 4,
       "type": "timeseries",
       "title": "p95 latency: k6 vs BFF",
       "description": "Rolling p95 latency for k6 HTTP, k6 browser, and BFF business requests. Job and run filters apply to k6. BFF latency covers all business requests in the same time window. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 12,
         "w": 24,
         "h": 10
       },
@@ -293,7 +346,7 @@
       "description": "Failed HTTP requests from both k6 runners divided by all evaluated HTTP requests from both runners per selected Punch job in the time range.",
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 22,
         "w": 24,
         "h": 6
       },

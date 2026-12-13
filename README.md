@@ -21,7 +21,7 @@ Node and pnpm are only needed for host-mode development. See
 cp .env.example .env                     # gitignored local config
 git submodule update --init --recursive  # vendor/punch performance tooling
 ./dev doctor                             # check Docker, Python, ports
-./dev up                                 # postgres + otel-collector + bff (migrate + seed)
+./dev up                                 # core: postgres + otel-collector + bff + observability (auto-migrate + seed; rebuilds app images whose source changed)
 ./dev smoke                              # run 30 smoke checks, including one SSE frame
 ```
 

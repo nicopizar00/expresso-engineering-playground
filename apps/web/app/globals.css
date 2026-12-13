@@ -160,7 +160,7 @@ body {
   background: var(--muted-foreground);
 }
 
-/* Grid utilities for Performance Playground */
+/* Grid column utilities */
 .grid-cols-1 {
   grid-template-columns: repeat(1, 1fr);
 }
@@ -1098,9 +1098,8 @@ body {
 
 /* ------------------------------------------------------------------ */
 /* Home stage: the 3D visualizer sits beside whichever section is      */
-/* active (Catalog, Orders, Performance, API Debug; see                */
-/* apps/web/app/page.tsx's section switch). Fixed viewport: the page   */
-/* never scrolls; content that does not fit scrolls inside the strip.  */
+/* active (Catalog, Orders, Health, or Load tests). Fixed viewport:    */
+/* the page stays fixed and overflowing content scrolls in the strip. */
 /* The scene stays on screen when Add is pressed, at every width.      */
 /*                                                                      */
 /* Three layouts, by viewport width (the narrow-layout rules follow     */
@@ -1147,10 +1146,7 @@ body {
   min-width: 240px;
 }
 
-/* Orders/Performance/API Debug span the full strip width instead of
-   sharing it with a cart column — there is nothing to check out while
-   looking at them — and scroll normally instead of the catalog pane's
-   constrained layout. */
+/* Orders, Health, and Load tests span the full strip width. */
 .home-stage-strip--full {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1161,10 +1157,7 @@ body {
   overflow-y: auto;
 }
 
-/* Matches `.container`'s max-width/centering for content moved out of a
-   former full page route (Orders/Performance/API Debug) into a strip
-   panel, without `.container`'s 1200px cap fighting the panel's own
-   (usually narrower) width. */
+/* Pad Orders content inside the strip. */
 .home-stage-section-inner {
   padding: 1.5rem;
 }
@@ -1190,7 +1183,7 @@ body {
 /* Strip rule: below 1200 px the catalog strip is one column, catalog then
    cart, and the strip is the single scroll area. Rows size to content
    (`max-content`) so the catalog's `min-height: 0` cannot squeeze its row
-   and let it overlap the cart. Orders, Performance, and API already use a
+   and let it overlap the cart. Orders, Health, and Load tests use a
    one-column strip and scroll inside their own section. */
 @media (max-width: 1199.98px) {
   .home-stage-strip:not(.home-stage-strip--full) {

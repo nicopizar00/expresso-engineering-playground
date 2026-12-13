@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import http.cookiejar
 import json
 import os
@@ -18,6 +19,7 @@ import secrets
 import time
 import urllib.parse
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -87,12 +89,16 @@ def _assert_redacted(lines: Sequence[str], sid: str) -> None:
         raise HttpError("Loki has no cart add log with this session's hash")
 
 
-def _grafana_admin_get(url: str, accept: str) -> bytes:
+def _grafana_admin_authorization() -> str:
     user = os.environ.get("GRAFANA_ADMIN_USER") or "admin"
     password = os.environ.get("GRAFANA_ADMIN_PASSWORD") or "admin"
     credentials = base64.b64encode(f"{user}:{password}".encode("utf-8")).decode("ascii")
+    return f"Basic {credentials}"
+
+
+def _grafana_admin_get(url: str, accept: str) -> bytes:
     request = urllib.request.Request(url, headers={"Accept": accept})
-    request.add_unredirected_header("Authorization", f"Basic {credentials}")
+    request.add_unredirected_header("Authorization", _grafana_admin_authorization())
     with urllib.request.urlopen(request, timeout=5.0) as response:
         if response.status != 200:
             raise HttpError(f"Expected HTTP 200, got {response.status}")
@@ -195,6 +201,40 @@ def _observability_checks(jar: http.cookiejar.CookieJar) -> List[bool]:
     def web_proxy() -> None:
         request_json(f"http://localhost:{WEB_PORT}/grafana/api/health", expect_status=200)
 
+    def web_grafana_status(
+        method: str, path: str, headers: dict[str, str], body: bytes | None = None
+    ) -> int:
+        with closing(http.client.HTTPConnection("localhost", WEB_PORT, timeout=5.0)) as connection:
+            connection.request(method, f"/grafana/api{path}", body=body, headers=headers)
+            with connection.getresponse() as response:
+                return response.status
+
+    def web_query_with_cookie() -> None:
+        body = {
+            "queries": [{"refId": "A", "datasource": {"uid": "prometheus"}, "expr": "up"}],
+            "from": "now-5m",
+            "to": "now",
+        }
+        status = web_grafana_status(
+            "POST",
+            "/ds/query",
+            {
+                "Content-Type": "application/json",
+                "Cookie": "grafana_session=bogus",
+                "Origin": f"http://localhost:{WEB_PORT}",
+            },
+            json.dumps(body).encode("utf-8"),
+        )
+        if status != 200:
+            raise HttpError(f"Expected HTTP 200, got {status}")
+
+    def web_admin_denied() -> None:
+        status = web_grafana_status(
+            "GET", "/admin/settings", {"Authorization": _grafana_admin_authorization()}
+        )
+        if status not in (401, 403, 404):
+            raise HttpError(f"Expected HTTP 401, 403, or 404, got {status}")
+
     observability_results = [
         _check("Grafana health", grafana_health),
         _check("Grafana dashboards", dashboards),
@@ -205,6 +245,8 @@ def _observability_checks(jar: http.cookiejar.CookieJar) -> List[bool]:
     ]
     if port_in_use(WEB_PORT):
         observability_results.append(_check("Web Grafana proxy health", web_proxy))
+        observability_results.append(_check("Web Grafana query ignores session cookie", web_query_with_cookie))
+        observability_results.append(_check("Web Grafana admin access denied", web_admin_denied))
     return observability_results
 
 

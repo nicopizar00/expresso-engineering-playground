@@ -36,6 +36,8 @@ flowchart LR
   Graf --> Prom
 ```
 
+Docker publishes the collector's OTLP ports 4317 and 4318 on all host interfaces. The k6 containers reach the gRPC port through the host gateway. Any client that can reach these ports can submit telemetry, including logs that the collector forwards to Loki. See `infra/docker/compose.yaml` and `infra/docker/compose.performance.yaml`.
+
 ## Signals and storage
 
 | Signal           | Source                                                                                 | Collection                                                                                                                                                                                                                |
@@ -56,7 +58,9 @@ Provisioning in `infra/observability/grafana/` defines the `prometheus`, `tempo`
 
 The Health dashboard uses UID `expresso-health`. The Load tests dashboard uses UID `expresso-load`. BFF latency panels exclude `/health` and the SSE endpoint `/visualization/events`.
 
-Open the [direct Grafana URL](http://localhost:3030/grafana/) or use the [workspace tabs](web-entry-point.md#workspace-routing). Grafana allows embedding and grants anonymous users the Viewer role.
+The web app serves `/grafana/` as an anonymous, read-only proxy for the workspace tabs. Middleware strips cookies and authorization headers and returns HTTP 404 for Grafana login and logout. Grafana grants anonymous users the Viewer role and allows embedding. [Workspace routing](web-entry-point.md#workspace-routing)
+
+At the default ports, `http://localhost:3030/` redirects to the web origin's `/grafana/` because `GF_SERVER_ROOT_URL` points at the web app. When the web app is down, open `http://localhost:3030/grafana/` directly. Admin access is available only through the loopback listener at `http://127.0.0.1:3030/grafana/`.
 
 ## `./dev hack trace`
 
