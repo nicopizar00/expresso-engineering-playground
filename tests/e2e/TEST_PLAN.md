@@ -10,11 +10,11 @@
 
 ## Most valuable cases
 
-| Rank   | Flow                                                                      | Business value                                 | Primary success signal                                                   |
-| ------ | ------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| MVC-01 | Catalog browse -> add to cart -> checkout -> order detail                 | Direct revenue path and core product proof     | Shopper can place an order and see its Hot/Cold temperature              |
-| MVC-02 | My orders / All orders -> order detail (read-only)                        | Retention and operational trust after purchase | User can find their order and see its Hot/Cold temperature               |
-| MVC-03 | Health and Load tests tabs -> Grafana dashboards                         | System observability                           | Each tab embeds its provisioned dashboard                                |
+| Rank   | Flow                                                      | Business value                                 | Primary success signal                                      |
+| ------ | --------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
+| MVC-01 | Catalog browse -> add to cart -> checkout -> order detail | Direct revenue path and core product proof     | Shopper can place an order and see its Hot/Cold temperature |
+| MVC-02 | My orders / All orders -> order detail (read-only)        | Retention and operational trust after purchase | User can find their order and see its Hot/Cold temperature  |
+| MVC-03 | Health and Load tests tabs -> Grafana dashboards          | System observability                           | Each tab embeds its provisioned dashboard                   |
 
 ## MVC-01 flow map
 
@@ -42,14 +42,14 @@
 
 ## Coverage matrix
 
-| Area                   | Happy path     | Negative path              | Responsive      | Network mocking                             |
-| ---------------------- | -------------- | -------------------------- | --------------- | ------------------------------------------- |
-| Catalog                | MVC-01         | Planned API empty/error    | Desktop, mobile | `GET /products`                             |
-| Cart drawer            | MVC-01         | Planned mutation failure   | Desktop, mobile | `GET /cart`, `POST /cart/items`             |
-| Checkout               | MVC-01         | Blank name, network drop   | Desktop, mobile | `POST /orders`                              |
-| Order detail           | MVC-01         | Planned not found failure  | Desktop, mobile | `GET /orders/:id`, `GET /orders/:id/status` |
-| Orders my/all lists    | MVC-02 planned | Empty list                 | Desktop, mobile | `GET /orders?owner=session`, `GET /orders`  |
-| Grafana dashboards     | MVC-03         | Health 503 on both tabs    | Desktop, mobile | Grafana health, dashboard API and iframe     |
+| Area                | Happy path     | Negative path             | Responsive      | Network mocking                             |
+| ------------------- | -------------- | ------------------------- | --------------- | ------------------------------------------- |
+| Catalog             | MVC-01         | Planned API empty/error   | Desktop, mobile | `GET /products`                             |
+| Cart drawer         | MVC-01         | Planned mutation failure  | Desktop, mobile | `GET /cart`, `POST /cart/items`             |
+| Checkout            | MVC-01         | Blank name, network drop  | Desktop, mobile | `POST /orders`                              |
+| Order detail        | MVC-01         | Planned not found failure | Desktop, mobile | `GET /orders/:id`, `GET /orders/:id/status` |
+| Orders my/all lists | MVC-02 planned | Empty list                | Desktop, mobile | `GET /orders?owner=session`, `GET /orders`  |
+| Grafana dashboards  | MVC-03         | Health 503 on both tabs   | Desktop, mobile | Grafana health, dashboard API and iframe    |
 
 The frontend certification spec also checks that bookmarks for `?tab=performance` and `?tab=dev` open Catalog.
 

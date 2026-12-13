@@ -150,7 +150,9 @@ test("certifies dialog focus restore, shell navigation, dashboard embeds, and vi
     route.fulfill({ json: { database: "ok" } }),
   );
   await page.route("**/grafana/api/dashboards/uid/*", (route) =>
-    route.fulfill({ json: { dashboard: { uid: route.request().url().split("/").pop() } } }),
+    route.fulfill({
+      json: { dashboard: { uid: route.request().url().split("/").pop() } },
+    }),
   );
   await page.route("**/grafana/d/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<p>Dashboard ready</p>" }),
@@ -271,7 +273,9 @@ test("shows Grafana unavailable in both dashboard tabs when health returns 503",
     route.fulfill({ status: 503 }),
   );
   await page.route("**/grafana/api/dashboards/uid/*", (route) =>
-    route.fulfill({ json: { dashboard: { uid: route.request().url().split("/").pop() } } }),
+    route.fulfill({
+      json: { dashboard: { uid: route.request().url().split("/").pop() } },
+    }),
   );
 
   for (const tab of ["health", "load"]) {
@@ -279,7 +283,9 @@ test("shows Grafana unavailable in both dashboard tabs when health returns 503",
     const section = page.getByTestId(`home-${tab}`);
     const unavailable = section.getByTestId("grafana-unavailable");
     await expect(unavailable).toBeVisible();
-    await expect(unavailable.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(
+      unavailable.getByRole("button", { name: "Retry" }),
+    ).toBeVisible();
     await expect(section.getByTestId("grafana-frame")).toHaveCount(0);
   }
 });

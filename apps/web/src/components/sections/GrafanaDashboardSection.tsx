@@ -16,7 +16,9 @@ export function GrafanaDashboardSection({
   title,
   description,
 }: GrafanaDashboardSectionProps) {
-  const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "unavailable">(
+    "loading",
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -26,12 +28,13 @@ export function GrafanaDashboardSection({
     async function checkGrafana() {
       try {
         await Promise.all(
-          ["/grafana/api/health", `/grafana/api/dashboards/uid/${encodeURIComponent(uid)}`].map(
-            async (url) => {
-              const response = await fetch(url, options);
-              if (!response.ok) throw new Error("Grafana request failed");
-            },
-          ),
+          [
+            "/grafana/api/health",
+            `/grafana/api/dashboards/uid/${encodeURIComponent(uid)}`,
+          ].map(async (url) => {
+            const response = await fetch(url, options);
+            if (!response.ok) throw new Error("Grafana request failed");
+          }),
         );
         if (!controller.signal.aborted) setStatus("ready");
       } catch {
