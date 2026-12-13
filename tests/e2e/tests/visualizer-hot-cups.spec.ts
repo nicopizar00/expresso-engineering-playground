@@ -452,6 +452,31 @@ test("the camera stays inside the room at 2,000 cups", async ({ page }) => {
   expectInFrame(bounds);
 });
 
+test("the newest cup stays in frame while the stack grows to 2,000", async ({
+  page,
+}) => {
+  const misses = await cameraBody(page).evaluate(() => {
+    const clipped = [];
+    for (const aspect of [1.6, 0.6]) {
+      const lab = window.__hotCupTest.camera(aspect);
+      let now = 0;
+      for (let count = 1600; count <= 2000; count++) {
+        lab.land(count);
+        lab.update(now);
+        now += 1000 + 16;
+        lab.update(now);
+        const bounds = lab.newestBounds();
+        if (!bounds.every(([x, y]) => x >= -1 && x <= 1 && y >= -1 && y <= 1)) {
+          clipped.push({ aspect, count, bounds });
+          break;
+        }
+      }
+    }
+    return clipped;
+  });
+  expect(misses).toEqual([]);
+});
+
 test("the camera glides instead of cutting", async ({ page }) => {
   const { start, firstFrame, target } = await cameraBody(page).evaluate(
     async () => {
@@ -580,10 +605,11 @@ window.__hotCupTest.camera = (aspect) => {
         })),
       });
       count = total;
+      const deadline = now + 400_000;
       while (stack.cups().length < total || stack.cups().some(cup => cup.state !== "landed")) {
         stack.tick(now, stackLabWall);
         now += 160;
-        if (now > 400_000) throw new Error("The lab stack did not finish landing");
+        if (now > deadline) throw new Error("The lab stack did not finish landing");
       }
     },
     resize: (aspect) => cameraRig.resize(aspect, stack.columnBoxes()),

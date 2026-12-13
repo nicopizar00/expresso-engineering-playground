@@ -218,17 +218,15 @@ function fit(
 
   const { back, planes } = projection(maxTiltDeg);
   const slotSupports = planes.map((plane) => suffixSupports([slot], plane));
-  // Keep the smallest clip-plane overflow when the room cannot fit the slot.
+  // Give the newest slot priority over the eye-height floor in the last resort.
   let bestPosition = inRoom(
     slotCenter.map((value, axis) => value + firstDistance * back[axis]),
   );
-  bestPosition[1] = Math.max(bestPosition[1], eyeFloor);
   let bestOverflow = Infinity;
   for (let offset = firstDistance; offset > 0; offset -= DISTANCE_STEP) {
     const eye = inRoom(
       slotCenter.map((value, axis) => value + offset * back[axis]),
     );
-    eye[1] = Math.max(eye[1], eyeFloor);
     const overflow = Math.max(
       ...planes.map(
         (plane, index) =>
