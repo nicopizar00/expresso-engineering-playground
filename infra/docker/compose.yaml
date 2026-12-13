@@ -244,7 +244,9 @@ services:
       GF_SERVER_ROOT_URL: http://localhost:${WEB_PORT:-3000}/grafana/
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_SECURITY_ALLOW_EMBEDDING: "true"
-      GF_LIVE_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-3000}
+      # Grafana Live stays off: the web app's /grafana middleware cannot carry
+      # WebSocket upgrades, and every panel refreshes on its own interval.
+      GF_LIVE_MAX_CONNECTIONS: "0"
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_AUTH_ANONYMOUS_ENABLED: "true"
