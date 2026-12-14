@@ -129,7 +129,7 @@
       "id": 3,
       "type": "stat",
       "title": "BFF p90 latency",
-      "description": "95th-percentile business request latency over the selected time range. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
+      "description": "90th-percentile business request latency over the selected time range. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
       "gridPos": {
         "x": 12,
         "y": 0,
@@ -221,7 +221,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "BFF p90 latency by route",
-      "description": "Rolling 95th-percentile business request latency by route template. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
+      "description": "Rolling 90th-percentile business request latency by route template. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
       "gridPos": {
         "x": 0,
         "y": 4,

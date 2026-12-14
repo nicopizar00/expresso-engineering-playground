@@ -81,6 +81,19 @@ class LatencyPercentilesContractTests(unittest.TestCase):
             with self.subTest(dashboard="expresso-health", panel=panel_id, field="title"):
                 self.assertRegex(panel["title"], rf"\bp{http}\b")
 
+    def test_latency_panel_descriptions(self):
+        percentiles = self.read_percentiles()
+        http = percentiles["HTTP"]
+        for dashboard, panel_id, expected in (
+            ("expresso-load", 4, {http, percentiles["BROWSER"]}),
+            ("expresso-health", 3, {http}),
+            ("expresso-health", 5, {http}),
+        ):
+            with self.subTest(dashboard=dashboard, panel=panel_id):
+                description = self.dashboard_panel(dashboard, panel_id)["description"]
+                mentions = re.findall(r"\bp(\d+)\b|\b(\d+)th\b", description, re.I)
+                self.assertEqual({int(prefix or ordinal) for prefix, ordinal in mentions}, expected)
+
     def test_no_percentile_literals(self):
         for path in (THRESHOLDS, *sorted((K6_ROOT / "scenarios").rglob("*.ts"))):
             with self.subTest(path=path.relative_to(K6_ROOT)):
