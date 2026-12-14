@@ -4,9 +4,10 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-K6_ROOT = Path(__file__).resolve().parents[3] / "tests" / "performance" / "k6"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+K6_ROOT = REPO_ROOT / "tests/performance/k6"
 THRESHOLDS = K6_ROOT / "config" / "thresholds.ts"
-DASHBOARDS = Path(__file__).resolve().parents[3] / "infra/observability/grafana/dashboards"
+DASHBOARDS = REPO_ROOT / "infra/observability/grafana/dashboards"
 
 
 class LatencyPercentilesContractTests(unittest.TestCase):
@@ -95,8 +96,13 @@ class LatencyPercentilesContractTests(unittest.TestCase):
                 self.assertEqual({int(prefix or ordinal) for prefix, ordinal in mentions}, expected)
 
     def test_no_percentile_literals(self):
-        for path in (THRESHOLDS, *sorted((K6_ROOT / "scenarios").rglob("*.ts"))):
-            with self.subTest(path=path.relative_to(K6_ROOT)):
+        for path in (
+            THRESHOLDS,
+            *sorted((K6_ROOT / "scenarios").rglob("*.ts")),
+            *sorted((K6_ROOT / "support").glob("*.ts")),
+            REPO_ROOT / "vendor/punch/src/tests/support/report.ts",
+        ):
+            with self.subTest(path=path.relative_to(REPO_ROOT)):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"\bp\(\d+\)")
 
     def test_each_scenario_declares_its_channel(self):

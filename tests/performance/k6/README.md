@@ -33,9 +33,11 @@ BASE_URL=https://perf.example.test ./dev perf:http-purchase
 ## Load
 
 Every run applies one load: an executor and its parameters. A job without a
-load flag runs `default`: one iteration on one VU. The scenarios export only
-`thresholds`, `tags`, and `options = loadOptions()`; Punch defines the loads,
-the flags, and the `PUNCH_LOAD*` variables (see the
+load flag runs `default`: one iteration on one VU. Scenarios export `thresholds`,
+`tags`, and `options`. The options spread `loadOptions()` and set
+`summaryTrendStats: summaryTrendStatsFor(<channel>)`. The `handleSummary` metadata
+includes `channel` and `percentile: percentileFor(<channel>)`.
+Punch defines the loads, the flags, and the `PUNCH_LOAD*` variables (see the
 [Punch load section](../../../vendor/punch/README.md#load) and
 [ADR 0008](../../../vendor/punch/docs/decisions/0008-load-parameters.md)). Pick a
 load for one run:
@@ -286,8 +288,12 @@ HTTP jobs use p90 of `http_req_duration`. Browser jobs use p75 of
 `browser_http_req_duration`. The channel constants live in
 [`config/percentiles.ts`](config/percentiles.ts).
 
-- Scenarios use `summaryTrendStatsFor` for k6's default trend statistics and
-  `percentileFor` for the Punch report metadata. [Scenarios](scenarios/)
+- `summaryTrendStatsFor` replaces k6's default statistics for every trend metric
+  in the run. HTTP runs compute `avg`, `min`, `med`, `max`, and `p(90)`,
+  omitting the default `p(95)`. Browser runs compute the same four base
+  statistics and only `p(75)` as a percentile. If an environment or CLI
+  `summaryTrendStats` override drops the channel percentile, the report shows
+  `n/a`. [Percentile configuration](config/percentiles.ts)
 - The HTTP latency thresholds use `trendStat(HTTP_PERCENTILE)` from the same
   configuration. Browser thresholds evaluate checks only. [Thresholds](config/thresholds.ts)
 - Punch writes the percentile as `latencyPercentile` and its value in
@@ -378,12 +384,18 @@ between them as the `carts` dataset; see "Data pipeline" above.
 
 Add the scenario source, add one TypeScript build entry, then add exactly one
 matching `jobs/<name>.yaml`. The job supplies the Compose file,
-service, container script, optional baseline (`spec.k6.baseline`; the script
-exports only `thresholds`, `tags`, and `options = loadOptions()`), permitted environment, and optional `spec.data`
+service, container script, optional baseline (`spec.k6.baseline`), permitted
+environment, and optional `spec.data`
 (`produces` with columns and targets, and/or `requires`); do not put an
 additional script-path branch in `scripts/pg/perf.py`. Punch owns the whole
 data lifecycle — opt-in, preflight, path injection, delete prompt — so a new
 `perf.py` function stays a one-line pass-through to `run_k6`.
+
+Set `summaryTrendStats: summaryTrendStatsFor(<channel>)` alongside the
+`loadOptions()` spread in `options`. Pass `channel` and
+`percentile: percentileFor(<channel>)` in the `handleSummary` metadata.
+The [scenario contract test](../../../scripts/pg/tests/test_latency_percentiles_contract.py)
+checks these channel settings.
 
 Update the relevant command/docs and run `pnpm pg:test`. Build explicitly and
 execute the job locally before relying on CI. Keep thresholds named in

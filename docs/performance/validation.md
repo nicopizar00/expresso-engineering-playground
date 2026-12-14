@@ -57,7 +57,7 @@ Scenario: http-purchase
 Exit:     0
 Requests: 612
 Errors:   0%
-Latency:  p90 38.1ms
+Latency:  p90 38 ms
 Thresholds: all passed
 ```
 
@@ -76,9 +76,10 @@ jq '{latencyPercentile, latencyMs, errorRate}' \
   tests/performance/k6/reports/http-purchase-summary.json
 ```
 
-Block the change if latency rises more than 20% against a baseline at the same
-channel percentile. If the baseline uses a different percentile, run a fresh
-baseline at the current channel percentile before comparing.
+Block the change if latency rises more than 20% with no scenario change,
+compared with a baseline at the same channel percentile. If the baseline uses a
+different percentile, run a fresh baseline at the current channel percentile
+before comparing.
 
 ## Reviewing evidence
 

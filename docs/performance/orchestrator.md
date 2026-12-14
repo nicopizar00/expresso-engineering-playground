@@ -68,8 +68,10 @@ the hot-status load workflow adds `USERS` (`http-purchase-registered`) and
 Every run applies one load: an executor and its parameters. A job declares
 no load of its own except an optional `spec.k6.baseline`. The shared
 `loadOptions` function (Punch's `src/tests/support/load.ts`, re-exported by
-`tests/performance/k6/support/load.ts`) builds the k6 scenario, so each
-scenario exports only `thresholds`, `tags`, and `options = loadOptions()`.
+`tests/performance/k6/support/load.ts`) builds the load options. Each scenario
+exports `thresholds`, `tags`, and `options`. The options spread `loadOptions()`
+and set `summaryTrendStats: summaryTrendStatsFor(<channel>)`. The `handleSummary`
+metadata includes `channel` and `percentile: percentileFor(<channel>)`.
 Punch owns the load definitions, the `PUNCH_LOAD*` variables, and the flag
 rules: see the [README load section](../../vendor/punch/README.md#load) and
 [ADR 0008](../../vendor/punch/docs/decisions/0008-load-parameters.md).
