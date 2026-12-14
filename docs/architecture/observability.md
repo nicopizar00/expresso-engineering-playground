@@ -56,7 +56,7 @@ Prometheus retains metrics for 6 hours. Loki retains logs for 24 hours, the mini
 
 Provisioning in `infra/observability/grafana/` defines the `prometheus`, `tempo`, and `loki` data source UIDs. Tempo links traces to Loki logs. Loki's `trace_id` derived field links logs to Tempo traces.
 
-The Health dashboard uses UID `expresso-health`. The Load tests dashboard uses UID `expresso-load`. BFF latency panels exclude `/health` and the SSE endpoint `/visualization/events`.
+The Health dashboard uses UID `expresso-health`. The Load tests dashboard uses UID `expresso-load`. See [Latency percentiles](../../tests/performance/k6/README.md#latency-percentiles) for the latency series in both dashboards. BFF latency panels exclude `/health` and the SSE endpoint `/visualization/events`.
 
 The web app serves `/grafana/` as an anonymous, read-only proxy for the workspace tabs. Middleware strips cookies and authorization headers and returns HTTP 404 for Grafana login and logout. Grafana grants anonymous users the Viewer role and allows embedding. [Workspace routing](web-entry-point.md#workspace-routing)
 

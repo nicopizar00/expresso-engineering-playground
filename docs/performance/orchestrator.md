@@ -1,4 +1,4 @@
-# Performance Orchestrator
+# Performance orchestrator
 
 The repository-owned performance layer selects Punch jobs; Punch owns the
 generic job engine. This is the canonical design for `./dev perf:*`,
@@ -330,7 +330,7 @@ otherwise pass while a passed step left no k6 summary. The whole `reports/`
 directory is uploaded once as `perf-<run id>-<attempt>`; the job summary then
 gets the artifact's URL and SHA-256 digest. The summary starts with `Passed`,
 `Failed`, or `Rejected`, shows one row per step (load, data, status,
-duration, requests, error rate, p90, checks, threshold gate; a step the job
+duration, requests, error rate, [Latency](../../tests/performance/k6/README.md#latency-percentiles), checks, threshold gate; a step the job
 never reached reads `not run`), lists every threshold expression and result,
 and always says:
 
@@ -345,8 +345,8 @@ JSON file each scenario's `handleSummary()` already writes (e.g.
 `tests/performance/k6/reports/http-purchase-summary.json`). Unlike a dataset,
 this is read-only and needs no opt-in flag — after a passing run,
 any `./dev perf:<id>` and `./bin/punch`'s interactive
-menu print its `totalRequests`, `errorRate`, `p90Ms`, `checkPassRate`, and
-`durationMs` fields. The file also lists every threshold k6 evaluated
+menu print its `totalRequests`, `errorRate`, `checkPassRate`, and
+`durationMs` fields along with the [channel latency](../../tests/performance/k6/README.md#latency-percentiles). The file also lists every threshold k6 evaluated
 (`thresholds`: metric, expression, `ok`) and the metric names k6 emitted
 (`emittedMetrics`), both added by `tests/performance/k6/support/report.ts`.
 

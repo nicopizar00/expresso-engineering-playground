@@ -265,7 +265,7 @@ Load-tests `GET /me/hot-status` with real login tokens.
 - `http-me-hot-status` requires `auth-tokens` and checks response shape only
   (`hotCount` may be 0 once orders cool). Any `--config` shape fits.
 - Thresholds for all three: `http_req_failed` < 10%, checks > 90%,
-  p(90) < 1000 ms (500 ms for http-me-hot-status).
+  and the [HTTP latency percentile](#latency-percentiles) < 1000 ms (500 ms for http-me-hot-status).
 
 ### Run a workflow in one command
 
@@ -279,6 +279,38 @@ the Actions tab. Rules and evidence: [`orchestrator.md`](../../../docs/performan
 ./dev perf:workflow http-purchase-registered http-auth-login http-me-hot-status:1-vu-5m
 ./dev perf:workflow --plan browser-purchase http-orders-status:5-vu-5m   # rejected: 81 browser VUs
 ```
+
+## Latency percentiles
+
+HTTP jobs use p90 of `http_req_duration`. Browser jobs use p75 of
+`browser_http_req_duration`. The channel constants live in
+[`config/percentiles.ts`](config/percentiles.ts).
+
+- Scenarios use `summaryTrendStatsFor` for k6's default trend statistics and
+  `percentileFor` for the Punch report metadata. [Scenarios](scenarios/)
+- The HTTP latency thresholds use `trendStat(HTTP_PERCENTILE)` from the same
+  configuration. Browser thresholds evaluate checks only. [Thresholds](config/thresholds.ts)
+- Punch writes the percentile as `latencyPercentile` and its value in
+  milliseconds as `latencyMs`. A missing value appears as `null` in JSON and
+  `n/a` in text and HTML. [Punch report helper](../../../vendor/punch/src/tests/support/report.ts)
+- The workflow's `Latency` column and the job runner format the summary fields
+  through `format_latency`, which also reads `p90Ms` from saved summaries.
+  [Workflow](../../../scripts/pg/perf_workflow.py)
+  [Job runner](../../../scripts/pg/k6runner.py)
+  [Latency formatter](../../../scripts/pg/latency.py)
+- The Load dashboard's “Latency: k6 vs BFF” panel plots k6 HTTP, k6 browser,
+  and BFF latency. The Load and Health dashboards use the HTTP percentile for
+  BFF latency. The contract test checks dashboard queries and labels against the
+  channel constants. [Load dashboard](../../../infra/observability/grafana/dashboards/expresso-load.json)
+  [Health dashboard](../../../infra/observability/grafana/dashboards/expresso-health.json)
+  [Contract test](../../../scripts/pg/tests/test_latency_percentiles_contract.py)
+
+To change a channel percentile, edit its constant in `config/percentiles.ts`.
+Run `pnpm pg:test` and `(cd tests/performance/k6 && node --test tests/*.test.mjs)`
+from the repository root. Update the queries and labels named by the contract
+test and rerun both suites. If Punch's own examples should follow the change,
+update [Punch's percentile constants](../../../vendor/punch/src/tests/support/percentiles.ts)
+in the Punch repository.
 
 ## Telemetry
 
