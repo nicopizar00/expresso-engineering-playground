@@ -267,8 +267,8 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "p95 latency: k6 vs BFF",
-      "description": "Rolling p95 latency for k6 HTTP, k6 browser, and BFF business requests. Job and run filters apply to k6. BFF latency covers all business requests in the same time window. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
+      "title": "Latency: k6 vs BFF",
+      "description": "Rolling latency uses one percentile per channel: p90 for HTTP and p75 for browser. BFF uses the HTTP percentile. Job and run filters apply to k6. BFF latency covers all business requests in the same time window. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
       "gridPos": {
         "x": 0,
         "y": 12,
@@ -285,8 +285,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) ((last_over_time(k6_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval]) unless present_over_time(k6_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[5m] offset $__rate_interval))\nor increase(k6_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval])))",
-          "legendFormat": "k6 HTTP",
+          "expr": "histogram_quantile(0.9, sum by (le) ((last_over_time(k6_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval]) unless present_over_time(k6_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[5m] offset $__rate_interval))\nor increase(k6_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval])))",
+          "legendFormat": "k6 HTTP p90",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -296,8 +296,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) ((last_over_time(k6_browser_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval]) unless present_over_time(k6_browser_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[5m] offset $__rate_interval))\nor increase(k6_browser_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval])))",
-          "legendFormat": "k6 browser",
+          "expr": "histogram_quantile(0.75, sum by (le) ((last_over_time(k6_browser_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval]) unless present_over_time(k6_browser_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[5m] offset $__rate_interval))\nor increase(k6_browser_http_req_duration_milliseconds_bucket{service_name=\"k6\",punch_job=~\"$punch_job\",punch_run_id=~\"$punch_run_id\"}[$__rate_interval])))",
+          "legendFormat": "k6 browser p75",
           "instant": false,
           "range": true,
           "refId": "B"
@@ -307,8 +307,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!~\"/health|/visualization/events\"}[$__rate_interval])))",
-          "legendFormat": "BFF",
+          "expr": "1000 * histogram_quantile(0.9, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!~\"/health|/visualization/events\"}[$__rate_interval])))",
+          "legendFormat": "BFF p90",
           "instant": false,
           "range": true,
           "refId": "C"

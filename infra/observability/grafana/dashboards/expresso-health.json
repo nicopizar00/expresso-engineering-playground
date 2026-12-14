@@ -128,7 +128,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "BFF p95 latency",
+      "title": "BFF p90 latency",
       "description": "95th-percentile business request latency over the selected time range. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
       "gridPos": {
         "x": 12,
@@ -146,7 +146,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le) (increase(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!~\"/health|/visualization/events\"}[$__range]))) and (sum(increase(http_server_request_duration_seconds_count{service_name=\"bff\",http_route!~\"/health|/visualization/events\"}[$__range])) > 0)",
+          "expr": "1000 * histogram_quantile(0.9, sum by (le) (increase(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!~\"/health|/visualization/events\"}[$__range]))) and (sum(increase(http_server_request_duration_seconds_count{service_name=\"bff\",http_route!~\"/health|/visualization/events\"}[$__range])) > 0)",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -220,7 +220,7 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "BFF p95 latency by route",
+      "title": "BFF p90 latency by route",
       "description": "Rolling 95th-percentile business request latency by route template. Excludes /health. Excludes /visualization/events because its duration measures the SSE stream lifetime.",
       "gridPos": {
         "x": 0,
@@ -238,7 +238,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!~\"/health|/visualization/events\",http_route!=\"\"}[$__rate_interval])))",
+          "expr": "1000 * histogram_quantile(0.9, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{service_name=\"bff\",http_route!~\"/health|/visualization/events\",http_route!=\"\"}[$__rate_interval])))",
           "legendFormat": "{{http_route}}",
           "instant": false,
           "range": true,

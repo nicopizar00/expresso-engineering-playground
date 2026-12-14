@@ -73,9 +73,9 @@ class GrafanaDashboardTests(unittest.TestCase):
                             for selector in selectors:
                                 self.assertIn(exclusion, selector)
 
-    def test_load_p95_is_in_milliseconds(self):
+    def test_load_latency_is_in_milliseconds(self):
         load = self.dashboard("expresso-load")
-        panels = [panel for panel in load["panels"] if panel["title"] == "p95 latency: k6 vs BFF"]
+        panels = [panel for panel in load["panels"] if panel["id"] == 4]
         self.assertEqual(len(panels), 1)
         panel = panels[0]
         self.assertEqual(panel["fieldConfig"]["defaults"]["unit"], "ms")
