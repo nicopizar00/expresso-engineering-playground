@@ -19,10 +19,11 @@ import http from "k6/http";
 import { check, group, sleep } from "k6";
 import exec from "k6/execution";
 import { url } from "../../config/env";
+import { percentileFor, summaryTrendStatsFor } from "../../config/percentiles";
 import { purchaseRegisteredThresholds } from "../../config/thresholds";
 import { demoUserEmail, parseUsers } from "../../support/demo-users";
 import { loadOptions } from "../../support/load";
-import { buildSummaryOutputs } from "../../support/report";
+import { buildSummaryOutputs, type ReportMeta } from "../../support/report";
 
 // @types/k6 doesn't declare k6's global `console`; needed for [DATA] rows.
 declare const console: { log: (message: string) => void };
@@ -34,6 +35,7 @@ const USERS = parseUsers(__ENV.USERS);
 // thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
   ...loadOptions(),
+  summaryTrendStats: summaryTrendStatsFor("http"),
   thresholds: purchaseRegisteredThresholds,
   tags: { suite: "mini-commerce-http-purchase-registered" },
 };
@@ -105,9 +107,11 @@ export default function () {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function handleSummary(data: any) {
-  const meta = {
+  const meta: ReportMeta = {
     title: "Mini-Commerce Purchase Registered",
     testType: "http-purchase-registered",
+    channel: "http",
+    percentile: percentileFor("http"),
     targetUrl: url(""),
   };
   return buildSummaryOutputs(

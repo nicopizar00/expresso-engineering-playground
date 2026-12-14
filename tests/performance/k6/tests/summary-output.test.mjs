@@ -32,10 +32,25 @@ const summaryData = {
   state: { testRunDurationMs: 2_000 },
 };
 
+const httpMeta = {
+  title: "Fixture",
+  testType: "smoke",
+  targetUrl: "http://target",
+  channel: "http",
+  percentile: 90,
+};
+
+const browserMeta = {
+  ...httpMeta,
+  testType: "browser",
+  channel: "browser",
+  percentile: 75,
+};
+
 test("summary outputs retain HTML and JSON while restoring default text stdout", () => {
   const outputs = report.buildSummaryOutputs(
     summaryData,
-    { title: "Fixture", testType: "smoke", targetUrl: "http://target" },
+    httpMeta,
     "/reports/fixture.html",
     "/reports/fixture.json",
   );
@@ -45,14 +60,12 @@ test("summary outputs retain HTML and JSON while restoring default text stdout",
   assert.equal(JSON.parse(outputs["/reports/fixture.json"]).totalRequests, 0);
 });
 
-const meta = {
-  title: "Fixture",
-  testType: "browser",
-  targetUrl: "http://target",
-};
-
 const browserOnlyData = {
   ...summaryData,
+  options: {
+    ...summaryData.options,
+    summaryTrendStats: ["avg", "min", "med", "max", "p(75)"],
+  },
   metrics: {
     checks: {
       type: "rate",
@@ -72,8 +85,7 @@ const browserOnlyData = {
         min: 7.47,
         med: 27.51,
         max: 264.89,
-        "p(90)": 106.98,
-        "p(95)": 135.37,
+        "p(75)": 73.25,
       },
     },
   },
@@ -81,19 +93,20 @@ const browserOnlyData = {
 };
 
 test("browser runs summarize browser_http_* metrics instead of defaulting to zero/100% errors", () => {
-  const json = report.buildSummaryJson(browserOnlyData, meta);
+  const json = report.buildSummaryJson(browserOnlyData, browserMeta);
   assert.equal(json.totalRequests, 43);
   assert.equal(json.errorRate, 1 / 43);
-  assert.equal(json.p90Ms, 106.98);
+  assert.equal(json.latencyPercentile, 75);
+  assert.equal(json.latencyMs, 73.25);
 
-  const html = report.buildHtml(browserOnlyData, meta);
+  const html = report.buildHtml(browserOnlyData, browserMeta);
   assert.match(html, /<td>Total requests<\/td><td>43<\/td>/);
   assert.match(html, /<td>Request rate<\/td><td>8\.60 req\/s<\/td>/);
-  assert.match(html, /<td>p90 response time<\/td><td>106\.98 ms<\/td>/);
+  assert.match(html, /<td>p75 response time<\/td><td>73\.25 ms<\/td>/);
   assert.match(html, /<td>Error rate<\/td><td>2\.33%<\/td>/);
 });
 
-test("protocol http_* metrics still win when present", () => {
+test("HTTP runs use HTTP metrics when both channels are present", () => {
   const data = {
     ...browserOnlyData,
     metrics: {
@@ -115,10 +128,11 @@ test("protocol http_* metrics still win when present", () => {
       },
     },
   };
-  const json = report.buildSummaryJson(data, meta);
+  const json = report.buildSummaryJson(data, httpMeta);
   assert.equal(json.totalRequests, 15);
   assert.equal(json.errorRate, 0);
-  assert.equal(json.p90Ms, 16.5);
+  assert.equal(json.latencyPercentile, 90);
+  assert.equal(json.latencyMs, 16.5);
 });
 
 test("the JSON summary records every threshold result and the metrics k6 emitted", () => {
@@ -142,7 +156,7 @@ test("the JSON summary records every threshold result and the metrics k6 emitted
   };
   const outputs = report.buildSummaryOutputs(
     data,
-    meta,
+    httpMeta,
     "/r/x.html",
     "/r/x.json",
   );
@@ -163,11 +177,42 @@ test("the JSON summary records every threshold result and the metrics k6 emitted
 test("a run without thresholds records an empty list, not a missing field", () => {
   const outputs = report.buildSummaryOutputs(
     summaryData,
-    meta,
+    httpMeta,
     "/r/y.html",
     "/r/y.json",
   );
   const json = JSON.parse(outputs["/r/y.json"]);
   assert.deepEqual(json.thresholds, []);
   assert.deepEqual(json.emittedMetrics, ["iterations"]);
+});
+
+test("environment override drops the channel percentile", () => {
+  const data = {
+    ...summaryData,
+    options: {
+      ...summaryData.options,
+      summaryTrendStats: ["avg", "p(95)"],
+    },
+    metrics: {
+      ...summaryData.metrics,
+      http_req_duration: {
+        type: "trend",
+        contains: "time",
+        values: { avg: 10, "p(95)": 15 },
+        thresholds: { "p(90)<1000": { ok: true } },
+      },
+    },
+  };
+  const outputs = report.buildSummaryOutputs(
+    data,
+    httpMeta,
+    "/r/override.html",
+    "/r/override.json",
+  );
+  const json = JSON.parse(outputs["/r/override.json"]);
+  assert.equal(json.latencyPercentile, 90);
+  assert.equal(json.latencyMs, null);
+  assert.equal(json.passed, true);
+  assert.match(outputs["/r/override.html"], /p90 response time<\/td><td>n\/a/);
+  assert.match(outputs.stdout, /p90 duration: n\/a/);
 });

@@ -48,14 +48,18 @@ export function buildSummaryOutputs(
   jsonPath: string,
 ): Record<string, string> {
   // emittedMetrics lets a reader tell "not emitted" from a zero value:
-  // Punch's summary defaults a missing error rate to 1 and p90 to 0.
+  // Punch's summary defaults a missing error rate to 1.
   const summary = {
     ...buildSummaryJson(data, meta),
     thresholds: thresholdResults(data),
     emittedMetrics: Object.keys(data.metrics ?? {}).sort(),
   };
+  const stdout = textSummary(data, { indent: " ", enableColors: false });
   return {
-    stdout: textSummary(data, { indent: " ", enableColors: false }),
+    stdout:
+      summary.latencyMs === null
+        ? `${stdout}\n p${meta.percentile} duration: n/a\n`
+        : stdout,
     [htmlPath]: buildHtml(data, meta),
     [jsonPath]: JSON.stringify(summary, null, 2),
   };

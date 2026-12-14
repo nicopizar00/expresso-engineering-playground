@@ -28,9 +28,10 @@
 import http from "k6/http";
 import { check, group, sleep } from "k6";
 import { url } from "../../config/env";
+import { percentileFor, summaryTrendStatsFor } from "../../config/percentiles";
 import { purchaseFlowThresholds } from "../../config/thresholds";
 import { loadOptions } from "../../support/load";
-import { buildSummaryOutputs } from "../../support/report";
+import { buildSummaryOutputs, type ReportMeta } from "../../support/report";
 
 // @types/k6 doesn't declare k6's global `console`; needed for the [DATA]
 // harvest protocol.
@@ -42,6 +43,7 @@ declare const console: { log: (message: string) => void };
 // thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
   ...loadOptions(),
+  summaryTrendStats: summaryTrendStatsFor("http"),
   thresholds: purchaseFlowThresholds,
   tags: { suite: "mini-commerce-http-purchase" },
 };
@@ -170,9 +172,11 @@ export default function () {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function handleSummary(data: any) {
-  const meta = {
+  const meta: ReportMeta = {
     title: "Mini-Commerce Purchase Flow",
     testType: "http-purchase",
+    channel: "http",
+    percentile: percentileFor("http"),
     targetUrl: url(""),
   };
   return buildSummaryOutputs(

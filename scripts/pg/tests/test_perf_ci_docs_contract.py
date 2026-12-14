@@ -126,11 +126,15 @@ class PerformanceCiAndDocumentationContractTests(unittest.TestCase):
         thresholds = (REPO_ROOT / "tests/performance/k6/config/thresholds.ts").read_text(
             encoding="utf-8"
         )
-        block = thresholds[thresholds.index("export const purchaseFlowThresholds") :]
-        p95 = re.search(r'"p\(95\)<(\d+)"', block).group(1)
+        block = re.search(
+            r"export const purchaseFlowThresholds = \{\n(.*?)^\};", thresholds, re.M | re.S
+        )
+        self.assertIsNotNone(block)
+        duration = re.search(r"http_req_duration: \[`\$\{[^}]+\}<(\d+)`\]", block[1])
+        self.assertIsNotNone(duration)
         doc = (REPO_ROOT / "docs/performance/validation.md").read_text(encoding="utf-8")
         example = re.search(r"http-purchase after change: .*?\(threshold (\d+)ms\)", doc).group(1)
-        self.assertEqual(example, p95)
+        self.assertEqual(example, duration[1])
 
     def test_orchestrator_doc_lists_each_command_once(self) -> None:
         doc = (REPO_ROOT / "docs/performance/orchestrator.md").read_text(encoding="utf-8")

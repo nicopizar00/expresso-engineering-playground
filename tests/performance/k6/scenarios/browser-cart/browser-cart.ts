@@ -28,9 +28,10 @@
 import { browser } from "k6/browser";
 import { check } from "k6";
 import { BASE_URL } from "../../config/env";
+import { percentileFor, summaryTrendStatsFor } from "../../config/percentiles";
 import { purchaseFlowBrowserThresholds } from "../../config/thresholds";
 import { loadOptions } from "../../support/load";
-import { buildSummaryOutputs } from "../../support/report";
+import { buildSummaryOutputs, type ReportMeta } from "../../support/report";
 
 // @types/k6 doesn't declare k6's global `console` (see k6/console docs);
 // mirrors http-cart.ts's declaration for the [DATA] harvest protocol.
@@ -43,6 +44,7 @@ declare const console: { log: (message: string) => void };
 // Its config scenario must set options.browser.type.
 export const options = {
   ...loadOptions({ browser: true }),
+  summaryTrendStats: summaryTrendStatsFor("browser"),
   thresholds: purchaseFlowBrowserThresholds,
   tags: { suite: "mini-commerce-browser-cart" },
 };
@@ -122,9 +124,11 @@ export default async function () {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function handleSummary(data: any) {
-  const meta = {
+  const meta: ReportMeta = {
     title: "Mini-Commerce Cart Fulfill (Browser)",
     testType: "browser-cart",
+    channel: "browser",
+    percentile: percentileFor("browser"),
     targetUrl: BASE_URL,
   };
   return buildSummaryOutputs(
