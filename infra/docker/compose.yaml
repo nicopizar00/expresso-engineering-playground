@@ -48,6 +48,9 @@ services:
       # container must reach the collector by service name. Hardcoded so
       # a user-supplied .env value does not silently break tracing.
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
+      OTEL_BLRP_SCHEDULE_DELAY: "1000"
       # Seconds an order stays "hot" after placement (default 300). Lower it
       # (e.g. 20) to exercise the hot -> cold flip in k6 http-orders-status runs.
       ORDER_COOL_DOWN_SECONDS: "${ORDER_COOL_DOWN_SECONDS:-300}"
@@ -77,6 +80,7 @@ services:
       args:
         BFF_INTERNAL_URL: ${BFF_INTERNAL_URL:-http://bff:3001}
         VISUALIZER_INTERNAL_URL: ${VISUALIZER_INTERNAL_URL:-http://visualizer-3d:80}
+        GRAFANA_INTERNAL_URL: ${GRAFANA_INTERNAL_URL:-http://grafana:3000}
         NEXT_PUBLIC_VISUALIZER_URL: ${NEXT_PUBLIC_VISUALIZER_URL:-http://localhost:3002}
         # Gate for the Admin link in the header and /dev page. Empty → hidden.
         NEXT_PUBLIC_PRISMA_STUDIO_URL: ${NEXT_PUBLIC_PRISMA_STUDIO_URL-}
@@ -89,6 +93,7 @@ services:
       # args above.
       BFF_INTERNAL_URL: ${BFF_INTERNAL_URL:-http://bff:3001}
       VISUALIZER_INTERNAL_URL: ${VISUALIZER_INTERNAL_URL:-http://visualizer-3d:80}
+      GRAFANA_INTERNAL_URL: ${GRAFANA_INTERNAL_URL:-http://grafana:3000}
       NEXT_PUBLIC_VISUALIZER_URL: ${NEXT_PUBLIC_VISUALIZER_URL:-http://localhost:3002}
       NEXT_PUBLIC_PRISMA_STUDIO_URL: ${NEXT_PUBLIC_PRISMA_STUDIO_URL-}
     ports:
@@ -172,22 +177,16 @@ services:
         "none",
       ]
 
-  # ── Observability profile (opt-in via `./dev up obs` or `./dev up full`) ──
-  #
-  # Tempo stores traces locally; Prometheus scrapes the otel-collector;
-  # Grafana auto-provisions Tempo + Prometheus datasources and a starter
-  # BFF dashboard. None of these services are required for the BFF to run —
-  # they only kick in when the user opts in.
+  # Every ./dev up target starts these services after the app is up.
 
   tempo:
-    profiles: [obs]
     image: grafana/tempo:2.6.0
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ../observability/tempo.yaml:/etc/tempo.yaml:ro
       - tempo-data:/var/tempo
     ports:
-      - "${TEMPO_PORT:-3200}:3200"  # HTTP API (used by `./dev hack trace`)
+      - "127.0.0.1:${TEMPO_PORT:-3200}:3200"  # HTTP API (used by `./dev hack trace`)
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3200/ready"]
       interval: 5s
@@ -196,7 +195,6 @@ services:
       start_period: 10s
 
   prometheus:
-    profiles: [obs]
     image: prom/prometheus:v2.55.0
     command:
       - "--config.file=/etc/prometheus/prometheus.yaml"
@@ -206,7 +204,7 @@ services:
       - ../observability/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
       - prometheus-data:/prometheus
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     depends_on:
       otel-collector:
         condition: service_started
@@ -217,10 +215,38 @@ services:
       retries: 10
       start_period: 10s
 
+  loki:
+    image: grafana/loki:3.3.2
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ../observability/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3101}:3100"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.16.0
+    environment:
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-playground}:${POSTGRES_PASSWORD:-playground}@postgres:5432/${POSTGRES_DB:-mini_commerce_playground}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   grafana:
-    profiles: [obs]
     image: grafana/grafana:11.3.0
     environment:
+      GF_SERVER_ROOT_URL: http://localhost:${WEB_PORT:-3000}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+      # Grafana Live stays off: the web app's /grafana middleware cannot carry
+      # WebSocket upgrades, and every panel refreshes on its own interval.
+      GF_LIVE_MAX_CONNECTIONS: "0"
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -231,14 +257,16 @@ services:
       - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
-      - "${GRAFANA_PORT:-3030}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3030}:3000"
     depends_on:
       prometheus:
         condition: service_started
       tempo:
         condition: service_started
+      loki:
+        condition: service_started
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/grafana/api/health"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -249,6 +277,7 @@ volumes:
   tempo-data:
   prometheus-data:
   grafana-data:
+  loki-data:
 
 # The default network is named explicitly so it can be referenced as
 # `external: true` from infra/docker/compose.performance.yaml. The

@@ -1,4 +1,4 @@
-# Performance Validation
+# Performance validation
 
 Rules for capturing, comparing, and preserving evidence from k6 runs.
 
@@ -8,14 +8,14 @@ design itself is in [`orchestrator.md`](orchestrator.md).
 
 ## When validation evidence is required
 
-| Change | Required evidence |
-|---|---|
-| New k6 scenario | Local run output of the new scenario, summary file. |
-| Threshold change | Before/after summary diff for the affected scenario. |
-| Hot BFF endpoint change (any endpoint exercised by smoke or read-heavy) | Smoke + the affected scenario summary. |
-| Compose perf wiring change | Smoke run + confirmation `./dev doctor` is green. |
-| Orchestrator change (`scripts/pg/perf.py`) | `pnpm pg:test` + a real smoke run. |
-| Pure scenario refactor (no behaviour change) | Smoke + the refactored scenario summary; diff must be a no-op. |
+| Change                                                                  | Required evidence                                              |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------- |
+| New k6 scenario                                                         | Local run output of the new scenario, summary file.            |
+| Threshold change                                                        | Before/after summary diff for the affected scenario.           |
+| Hot BFF endpoint change (any endpoint exercised by smoke or read-heavy) | Smoke + the affected scenario summary.                         |
+| Compose perf wiring change                                              | Smoke run + confirmation `./dev doctor` is green.              |
+| Orchestrator change (`scripts/pg/perf.py`)                              | `pnpm pg:test` + a real smoke run.                             |
+| Pure scenario refactor (no behaviour change)                            | Smoke + the refactored scenario summary; diff must be a no-op. |
 
 ## Where evidence lives
 
@@ -26,7 +26,7 @@ design itself is in [`orchestrator.md`](orchestrator.md).
 - **PR description**: includes the metric values that the change was meant
   to affect or guard against. Example:
 
-  > http-purchase after change: `http_req_duration p(95) = 38.1ms` (threshold 1000ms),
+  > http-purchase after change: `http_req_duration p(90) = 38.1ms` (threshold 1000ms),
   > `http_req_failed = 0%`. Summary at
   > `tests/performance/k6/reports/http-purchase-summary.json`.
 
@@ -45,7 +45,7 @@ A good evidence block contains, at minimum:
 
 - The scenario name and exit code.
 - Total requests, error rate.
-- `http_req_duration` p(50), p(95), p(99).
+- The channel's latency percentile and value from `latencyPercentile` and `latencyMs` in the summary. See [Latency percentiles](../../tests/performance/k6/README.md#latency-percentiles).
 - Threshold pass/fail state.
 - The summary file path.
 - For threshold or hot-endpoint changes, the **previous** values too.
@@ -53,11 +53,11 @@ A good evidence block contains, at minimum:
 Example, suitable to paste into a PR description:
 
 ```
-Scenario: smoke
+Scenario: http-purchase
 Exit:     0
 Requests: 612
 Errors:   0%
-http_req_duration  p50=8ms   p95=38ms   p99=72ms
+Latency:  p90 38 ms
 Thresholds: all passed
 ```
 
@@ -72,15 +72,14 @@ Use `jq` for ad-hoc comparison. The orchestrator does not write a diff
 report; that's intentional — comparison stays explicit.
 
 ```bash
-jq '.metrics.http_req_duration.values' \
-  tests/performance/k6/reports/http-purchase-summary.json
-
-jq '{p95:.metrics.http_req_duration.values["p(95)"], failed:.metrics.http_req_failed.value}' \
+jq '{latencyPercentile, latencyMs, errorRate}' \
   tests/performance/k6/reports/http-purchase-summary.json
 ```
 
-If a regression appears (p(95) up by > 20% with no scenario change), treat
-it as a `blocker` and investigate before merging.
+Block the change if latency rises more than 20% with no scenario change,
+compared with a baseline at the same channel percentile. If the baseline uses a
+different percentile, run a fresh baseline at the current channel percentile
+before comparing.
 
 ## Reviewing evidence
 

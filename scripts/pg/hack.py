@@ -387,7 +387,7 @@ def _trace(args: Sequence[str]) -> int:
             return 1
 
     if not _tempo_ready():
-        fail("Tempo is not reachable on :3200. Run: ./dev up obs")
+        fail("Tempo is not reachable. Run ./dev status")
         return 1
 
     trace_id, traceparent = _generate_traceparent()

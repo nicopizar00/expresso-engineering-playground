@@ -1,8 +1,4 @@
-"""up — start local infrastructure. Mirrors playground.mjs:199 and ./dev:129.
-
-Target → profile + service mapping is the single source of truth here. Add
-`obs` once Slice B lands; until then it raises.
-"""
+"""Start the local app stack and its observability services."""
 
 from __future__ import annotations
 
@@ -11,10 +7,17 @@ from typing import Dict, List, Optional, Sequence
 
 from pg import compose, revision
 from pg.ansi import bold, fail, header, info, pass_, warn
-from pg.paths import BFF_PORT, ENV_BOOTSTRAPPED, STUDIO_PORT, VIZ_PORT, WEB_PORT
+from pg.paths import BFF_PORT, ENV_BOOTSTRAPPED, GRAFANA_PORT, STUDIO_PORT, VIZ_PORT, WEB_PORT
 from pg.ports import pid_on_port, port_in_use
 
 VALID_TARGETS = ("core", "web", "viz", "admin", "obs", "full")
+OBSERVABILITY_SERVICES: tuple[str, ...] = (
+    "tempo",
+    "prometheus",
+    "loki",
+    "grafana",
+    "postgres-exporter",
+)
 
 
 def _parse(args: Sequence[str]) -> tuple[str, bool]:
@@ -39,8 +42,6 @@ def _profiles_for(target: str) -> List[str]:
         profiles.append("viz")
     if target in ("admin", "full"):
         profiles.append("admin")
-    if target in ("obs", "full"):
-        profiles.append("obs")
     return profiles
 
 
@@ -52,8 +53,6 @@ def _extra_services(target: str) -> List[str]:
         extra.append("visualizer-3d")
     if target in ("admin", "full"):
         extra.append("prisma-studio")
-    if target in ("obs", "full"):
-        extra.extend(["tempo", "prometheus", "grafana"])
     return extra
 
 
@@ -80,6 +79,19 @@ def _rebuild_stale_images(
     return trees
 
 
+def _start_observability() -> bool:
+    rc = compose.run(
+        ["up", "-d", "--wait", "--wait-timeout", "120", *OBSERVABILITY_SERVICES],
+        check=False,
+    )
+    if rc != 0:
+        warn(
+            "Observability services did not become healthy; the app stack is up. "
+            "Run ./dev status, then ./dev up again."
+        )
+    return rc == 0
+
+
 def run(args: Sequence[str]) -> int:
     target, fresh = _parse(args)
 
@@ -88,7 +100,7 @@ def run(args: Sequence[str]) -> int:
         warn("This will delete all database data (catalog, orders). Cart is in-memory.")
         compose.run(
             ["down", "-v", "--remove-orphans"],
-            profiles=["web", "viz", "admin", "obs"],
+            profiles=["web", "viz", "admin"],
             check=False,
         )
         pass_("Volumes removed")
@@ -106,7 +118,7 @@ def run(args: Sequence[str]) -> int:
             info(f"Port {BFF_PORT} held by our bff container — reconciling in place")
         else:
             warn(f"Port {BFF_PORT} is in use — stopping existing services...")
-            compose.run(["down"], profiles=["web", "viz", "admin", "obs"], check=False)
+            compose.run(["down"], profiles=["web", "viz", "admin"], check=False)
             time.sleep(1.5)
             if port_in_use(BFF_PORT):
                 pid = pid_on_port(BFF_PORT)
@@ -149,11 +161,8 @@ def run(args: Sequence[str]) -> int:
         pass_(f"Visualizer is running on http://localhost:{VIZ_PORT}")
     if "prisma-studio" in extra:
         pass_(f"Prisma Studio is running on http://localhost:{STUDIO_PORT}")
-    if "grafana" in extra:
-        # Grafana port is provisioned by pg.paths.GRAFANA_PORT.
-        from pg.paths import GRAFANA_PORT
-
-        pass_(f"Grafana is running on http://localhost:{GRAFANA_PORT}")
+    if _start_observability():
+        pass_(f"Grafana is running on http://localhost:{GRAFANA_PORT}/grafana/")
     print()
     info(f"Run {bold('./dev dev')} for hot-reload (docker compose watch)")
     info(f"Run {bold('./dev status')} to check service health")

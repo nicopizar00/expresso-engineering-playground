@@ -140,12 +140,23 @@ test("keeps product mutation failures visible and out of console errors", async 
   expect(browserErrors).toEqual([]);
 });
 
-test("certifies dialog focus restore, shell navigation, performance copy, and visualizer embed", async ({
+test("certifies dialog focus restore, shell navigation, dashboard embeds, and visualizer embed", async ({
   page,
 }) => {
   const browserErrors = collectBrowserErrors(page);
   await installCommerceApiMock(page, { products });
   await installVisualizerMock(page);
+  await page.route("**/grafana/api/health", (route) =>
+    route.fulfill({ json: { database: "ok" } }),
+  );
+  await page.route("**/grafana/api/dashboards/uid/*", (route) =>
+    route.fulfill({
+      json: { dashboard: { uid: route.request().url().split("/").pop() } },
+    }),
+  );
+  await page.route("**/grafana/d/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Dashboard ready</p>" }),
+  );
 
   await page.goto("/");
   const viewButton = page.getByRole("button", {
@@ -172,14 +183,15 @@ test("certifies dialog focus restore, shell navigation, performance copy, and vi
 
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("button", { name: "Performance" })
+    .getByRole("button", { name: "Health" })
     .click();
-  await expect(page.getByTestId("home-performance")).toBeVisible();
-  await expect(page.getByText(/simulated/i)).toBeVisible();
+  await expect(page.getByTestId("home-health")).toBeVisible();
+  await expect(page.getByTestId("grafana-frame")).toHaveAttribute(
+    "src",
+    "/grafana/d/expresso-health?orgId=1&kiosk&theme=dark&refresh=10s",
+  );
 
-  // The 3D visualizer is the homepage's own always-mounted stage, not
-  // per-section chrome: switching sections never remounts it, so it's still
-  // here while the Performance section is active.
+  // The visualizer stays mounted across tab switches.
   await expect(page.getByTestId("visualizer-embed")).toBeVisible();
   await expect(
     page
@@ -194,12 +206,13 @@ test("certifies dialog focus restore, shell navigation, performance copy, and vi
   await page.getByRole("button", { name: "Toggle menu" }).click();
   await page
     .getByRole("navigation", { name: "Mobile" })
-    .getByRole("button", { name: "API" })
+    .getByRole("button", { name: "Load tests" })
     .click();
-  await expect(page.getByTestId("home-dev")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Developer Tools" }),
-  ).toBeVisible();
+  await expect(page.getByTestId("home-load")).toBeVisible();
+  await expect(page.getByTestId("grafana-frame")).toHaveAttribute(
+    "src",
+    "/grafana/d/expresso-load?orgId=1&kiosk&theme=dark&refresh=10s",
+  );
 
   const unknownStatus = await page.evaluate(async () => {
     const response = await fetch("/api/bff/unhandled-fixture-probe");
@@ -227,7 +240,7 @@ test("keeps the same visualizer iframe DOM node across every section switch", as
   });
 
   const nav = page.getByRole("navigation", { name: "Main" });
-  for (const section of ["Orders", "Performance", "API", "Catalog"]) {
+  for (const section of ["Orders", "Health", "Load tests", "Catalog"]) {
     await nav.getByRole("button", { name: section }).click();
     await expect(frame).toBeVisible();
     const marker = await frame.evaluate(
@@ -238,5 +251,41 @@ test("keeps the same visualizer iframe DOM node across every section switch", as
     expect(marker, `iframe identity lost after switching to ${section}`).toBe(
       "same-iframe",
     );
+  }
+});
+
+test("opens Catalog for retired tab bookmarks", async ({ page }) => {
+  await installCommerceApiMock(page, { products });
+  await installVisualizerMock(page);
+
+  for (const tab of ["performance", "dev"]) {
+    await page.goto(`/?tab=${tab}`);
+    await expect(page.getByTestId("home-catalog")).toBeVisible();
+  }
+});
+
+test("shows Grafana unavailable in both dashboard tabs when health returns 503", async ({
+  page,
+}) => {
+  await installCommerceApiMock(page, { products });
+  await installVisualizerMock(page);
+  await page.route("**/grafana/api/health", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.route("**/grafana/api/dashboards/uid/*", (route) =>
+    route.fulfill({
+      json: { dashboard: { uid: route.request().url().split("/").pop() } },
+    }),
+  );
+
+  for (const tab of ["health", "load"]) {
+    await page.goto(`/?tab=${tab}`);
+    const section = page.getByTestId(`home-${tab}`);
+    const unavailable = section.getByTestId("grafana-unavailable");
+    await expect(unavailable).toBeVisible();
+    await expect(
+      unavailable.getByRole("button", { name: "Retry" }),
+    ).toBeVisible();
+    await expect(section.getByTestId("grafana-frame")).toHaveCount(0);
   }
 });

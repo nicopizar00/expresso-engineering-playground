@@ -25,6 +25,7 @@ import type { LucideIcon } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { countLabel } from "@/lib/format/count-label";
 import { AccountControl } from "@/components/auth/AccountControl";
+import { DemoScenarioSelect } from "./DemoScenarioSelect";
 import { HealthBadge } from "./HealthBadge";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { getDemoModeStatus, setDemoMode } from "@/lib/api/expresso-api";
@@ -44,8 +45,8 @@ const PRISMA_STUDIO_URL = process.env.NEXT_PUBLIC_PRISMA_STUDIO_URL;
 const navLinks: NavLink[] = [
   { section: "catalog", label: "Catalog", icon: Coffee },
   { section: "orders", label: "Orders", icon: Package },
-  { section: "performance", label: "Performance", icon: Gauge },
-  { section: "dev", label: "API", icon: Activity },
+  { section: "health", label: "Health", icon: Activity },
+  { section: "load", label: "Load tests", icon: Gauge },
   ...(PRISMA_STUDIO_URL
     ? [
         {
@@ -79,18 +80,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Demo mode banner */}
       {isDemoMode && (
         <div
-          className="py-2 px-4 text-center text-xs font-medium"
+          className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-xs font-medium"
           style={{
             backgroundColor: "var(--warning)",
             color: "var(--warning-foreground)",
           }}
           role="status"
         >
-          <FlaskConical className="inline h-3 w-3 mr-1" />
-          Demo Mode - Using mock data. Backend not required.
+          <span>
+            <FlaskConical className="inline h-3 w-3 mr-1" />
+            Demo Mode - Using mock data. Backend not required.
+          </span>
+          <DemoScenarioSelect />
           <button
             onClick={handleToggleDemoMode}
-            className="ml-2 underline hover:no-underline"
+            className="underline hover:no-underline"
           >
             Disable
           </button>

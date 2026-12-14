@@ -4,9 +4,11 @@
 //
 // Every scenario should import from here so thresholds evolve in one place.
 
+import { HTTP_PERCENTILE, trendStat } from "./percentiles";
+
 export const purchaseFlowThresholds = {
   http_req_failed: ["rate<0.01"],
-  http_req_duration: ["p(95)<1000"],
+  http_req_duration: [`${trendStat(HTTP_PERCENTILE)}<1000`],
   checks: ["rate>0.99"],
 };
 
@@ -14,7 +16,7 @@ export const purchaseFlowThresholds = {
 // temperature assertions.
 export const orderStatusThresholds = {
   http_req_failed: ["rate<0.01"],
-  http_req_duration: ["p(95)<500"],
+  http_req_duration: [`${trendStat(HTTP_PERCENTILE)}<500`],
   checks: ["rate>0.99"],
 };
 
@@ -26,22 +28,22 @@ export const purchaseFlowBrowserThresholds = {
 };
 
 // Hot-status load chain (http-purchase-registered → http-auth-login → http-me-hot-status): looser
-// gates than the purchase flow — up to 10% failures, p90 latency.
+// gates than the purchase flow — up to 10% failures at the shared HTTP latency percentile.
 export const purchaseRegisteredThresholds = {
   http_req_failed: ["rate<0.10"],
-  http_req_duration: ["p(90)<1000"],
+  http_req_duration: [`${trendStat(HTTP_PERCENTILE)}<1000`],
   checks: ["rate>0.90"],
 };
 
 // One scrypt verification per login.
 export const loginThresholds = {
   http_req_failed: ["rate<0.10"],
-  http_req_duration: ["p(90)<1000"],
+  http_req_duration: [`${trendStat(HTTP_PERCENTILE)}<1000`],
   checks: ["rate>0.90"],
 };
 
 export const hotStatusThresholds = {
   http_req_failed: ["rate<0.10"],
-  http_req_duration: ["p(90)<500"],
+  http_req_duration: [`${trendStat(HTTP_PERCENTILE)}<500`],
   checks: ["rate>0.90"],
 };

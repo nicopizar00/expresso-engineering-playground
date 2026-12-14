@@ -8,6 +8,7 @@ from pg.ansi import dim, green, header
 from pg.paths import (
     BFF_PORT,
     GRAFANA_PORT,
+    LOKI_PORT,
     PROMETHEUS_PORT,
     STUDIO_PORT,
     TEMPO_PORT,
@@ -29,15 +30,10 @@ def run() -> int:
     print(
         f"  Prisma Studio       {green(f'http://localhost:{STUDIO_PORT}')}  (needs 'up admin' or 'up full' — direct DB, no events)"
     )
-    print(
-        f"  Grafana             {green(f'http://localhost:{GRAFANA_PORT}')}  (needs 'up obs' or 'up full')"
-    )
-    print(
-        f"  Prometheus          {green(f'http://localhost:{PROMETHEUS_PORT}')}  (needs 'up obs' or 'up full')"
-    )
-    print(
-        f"  Tempo (HTTP API)    {green(f'http://localhost:{TEMPO_PORT}')}  (needs 'up obs' or 'up full')"
-    )
+    print(f"  Grafana             {green(f'http://localhost:{GRAFANA_PORT}/grafana/')}")
+    print(f"  Prometheus          {green(f'http://localhost:{PROMETHEUS_PORT}')}")
+    print(f"  Tempo (HTTP API)    {green(f'http://localhost:{TEMPO_PORT}')}")
+    print(f"  Loki                {green(f'http://localhost:{LOKI_PORT}')}")
     print(f"  OTLP HTTP           {dim('http://localhost:4318')}  (otel-collector)")
     print(f"  OTLP gRPC           {dim('http://localhost:4317')}  (otel-collector)")
     print()

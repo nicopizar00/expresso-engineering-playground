@@ -14,10 +14,11 @@ import { check, group, sleep } from "k6";
 import { SharedArray } from "k6/data";
 import exec from "k6/execution";
 import { url } from "../../config/env";
+import { percentileFor, summaryTrendStatsFor } from "../../config/percentiles";
 import { loginThresholds } from "../../config/thresholds";
 import { DEMO_USERS } from "../../support/demo-users";
 import { loadOptions } from "../../support/load";
-import { buildSummaryOutputs } from "../../support/report";
+import { buildSummaryOutputs, type ReportMeta } from "../../support/report";
 
 declare const console: { log: (message: string) => void };
 
@@ -40,6 +41,7 @@ const PASSWORD = __ENV.DEMO_PASSWORD || "espresso-demo";
 // thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
   ...loadOptions(),
+  summaryTrendStats: summaryTrendStatsFor("http"),
   thresholds: loginThresholds,
   tags: { suite: "mini-commerce-http-auth-login" },
 };
@@ -76,9 +78,11 @@ export default function () {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function handleSummary(data: any) {
-  const meta = {
+  const meta: ReportMeta = {
     title: "Mini-Commerce Login",
     testType: "http-auth-login",
+    channel: "http",
+    percentile: percentileFor("http"),
     targetUrl: url(""),
   };
   return buildSummaryOutputs(

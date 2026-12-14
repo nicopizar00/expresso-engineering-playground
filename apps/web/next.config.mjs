@@ -2,8 +2,8 @@
 
 // The web app is the single browser-facing entry point. The browser only ever
 // talks to this app (same origin); the Next.js server proxies to the other
-// container services over the internal Docker network. This keeps the BFF and
-// visualizer reachable without exposing them to the browser and avoids CORS.
+// container services over the internal Docker network. The BFF, visualizer,
+// and Grafana share the web origin. Grafana serves under /grafana/.
 //
 // Rewrite destinations are resolved when the config loads (build time for the
 // standalone production server, server start for `next dev`). The defaults
@@ -16,6 +16,10 @@ const BFF_INTERNAL_URL = (
 const VISUALIZER_INTERNAL_URL = (
   process.env.VISUALIZER_INTERNAL_URL || "http://localhost:3002"
 ).replace(/\/$/, "");
+
+const GRAFANA_INTERNAL_URL = (
+  process.env.GRAFANA_INTERNAL_URL || "http://localhost:3030"
+).replace(/\/+$/, "");
 
 const nextConfig = {
   output: "standalone",
@@ -38,6 +42,10 @@ const nextConfig = {
       {
         source: "/viz/:path*",
         destination: `${VISUALIZER_INTERNAL_URL}/:path*`,
+      },
+      {
+        source: "/grafana/:path*",
+        destination: `${GRAFANA_INTERNAL_URL}/grafana/:path*`,
       },
     ];
   },

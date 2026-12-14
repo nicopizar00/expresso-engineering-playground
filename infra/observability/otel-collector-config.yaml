@@ -1,12 +1,5 @@
-# OpenTelemetry Collector pipeline.
-#
-# Traces  → Tempo (OTLP gRPC) when the `obs` profile is up.
-# Metrics → Prometheus exporter on :8889. Prometheus scrapes that endpoint.
-# Logs    → debug exporter (stdout). Loki is a future iteration.
-#
-# When the `obs` profile is NOT up, the otlp/tempo exporter cannot connect
-# and silently drops traces. The collector keeps running so the rest of the
-# stack is unaffected — `./dev up obs` is required for trace querying.
+# The collector sends traces to Tempo over OTLP gRPC and logs to Loki over
+# OTLP HTTP. Prometheus scrapes the collector's metrics endpoint on port 8889.
 
 receivers:
   otlp:
@@ -37,8 +30,8 @@ exporters:
     # by service_name in queries.
     resource_to_telemetry_conversion:
       enabled: true
-  debug:
-    verbosity: basic
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
 
 service:
   pipelines:
@@ -53,4 +46,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      exporters: [otlphttp/loki]

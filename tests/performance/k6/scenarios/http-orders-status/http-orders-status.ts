@@ -28,6 +28,7 @@ import { check, sleep } from "k6";
 import { SharedArray } from "k6/data";
 import exec from "k6/execution";
 import { url } from "../../config/env";
+import { percentileFor, summaryTrendStatsFor } from "../../config/percentiles";
 import { orderStatusThresholds } from "../../config/thresholds";
 import { loadOptions } from "../../support/load";
 import { buildSummaryOutputs } from "../../support/report";
@@ -56,6 +57,7 @@ if (!["auto", "hot", "cold"].includes(EXPECT)) {
 // thresholds and tags stay. Exporting a scenario here would override it.
 export const options = {
   ...loadOptions(),
+  summaryTrendStats: summaryTrendStatsFor("http"),
   thresholds: orderStatusThresholds,
   tags: { suite: "mini-commerce-http-orders-status" },
 };
@@ -114,6 +116,8 @@ export function handleSummary(data: any) {
     {
       title: "Mini-Commerce Order Status",
       testType: "http-orders-status",
+      channel: "http",
+      percentile: percentileFor("http"),
       targetUrl: url(""),
     },
     "/scripts/reports/http-orders-status-report.html",

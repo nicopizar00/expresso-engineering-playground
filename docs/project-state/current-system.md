@@ -15,7 +15,7 @@ Source anchors: `apps/web/app/page.tsx`, `apps/bff/src/app.module.ts`,
 `apps/bff/src/core/session/session.service.ts`,
 `apps/bff/src/core/auth/auth-session.service.ts`,
 `apps/web/src/lib/api/expresso-api.ts`,
-`apps/web/src/components/sections/PerformanceSection.tsx`,
+`apps/web/src/components/sections/GrafanaDashboardSection.tsx`,
 `apps/bff/src/modules/assets/assets.service.ts`,
 `apps/bff/src/modules/visualization/visualization.service.ts`,
 `apps/bff/src/modules/health/health.service.ts`, `apps/bff/src/common/telemetry.ts`,
@@ -29,8 +29,8 @@ in the [architecture index](../architecture/README.md).
 ## System boundary
 
 The web app is the main browser entry point. Its only application route is
-`/`; the `?tab=` query parameter selects the Catalog, Orders, Performance, or
-API section without adding server routes.
+`/`; the `?tab=` query parameter selects the Catalog, Orders, Health, or
+Load tests section without adding server routes.
 
 | Runtime    | Default host address    | Responsibility                                                                                         |
 | ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -39,23 +39,22 @@ API section without adding server routes.
 | Visualizer | `http://localhost:3002` | Static 3D scene that consumes visualization snapshots and events                                       |
 
 The browser normally reaches the BFF through `/api/bff/*` and the embedded
-visualizer through `/viz/*`. The standalone visualizer reaches the BFF at its
+visualizer through `/viz/*`. Grafana dashboards use the [same-origin Grafana proxy](../architecture/web-entry-point.md#api-base-selection-and-rewrites). The standalone visualizer reaches the BFF at its
 configured API base. The [container map](../architecture/containers.md) owns
 the complete Compose service and profile inventory.
 
 ## Product behavior
 
-| Area                | Current behavior                                                                                                                                                   | Durable state                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| Catalog             | The public API lists products and reads one product by ID. Seeding retains one product named Cup of Coffee.                                                        | PostgreSQL, then a BFF read cache              |
-| Cart                | Each anonymous `sid` session can hold one product with quantity `1`. Update and removal requests for an existing item return a conflict.                           | BFF process memory                             |
-| Authentication      | Registration and login create a database-backed `auth` session. Logout removes the presented session.                                                              | PostgreSQL and an HTTP-only cookie             |
-| Checkout            | Checkout validates the cart reservation, optionally deduplicates by idempotency key, creates an order, and clears the cart. It performs no payment.                | PostgreSQL plus BFF read indexes               |
-| Orders              | Callers can list all orders, list the anonymous session's orders, read an order, or read its temperature. Signed-in users have account order and hot-status views. | PostgreSQL plus a BFF list cache               |
-| Assets              | Asset configuration and primary 3D model references load at BFF startup. A public refresh endpoint reloads those caches.                                           | PostgreSQL plus BFF caches                     |
-| Visualization       | The BFF returns a full scene snapshot and an SSE stream. The scene carries all products, the 10 most recent orders, aggregate order counts, and asset metadata.    | Derived from BFF caches                        |
-| Performance section | The web app animates local mock metrics and scenarios. It does not start k6 or read Grafana data.                                                                  | Browser process memory                         |
-| API section         | The web app exposes developer controls and API diagnostics.                                                                                                        | Browser and BFF state, depending on the action |
+| Area                  | Current behavior                                                                                                                                                   | Durable state                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| Catalog               | The public API lists products and reads one product by ID. Seeding retains one product named Cup of Coffee.                                                        | PostgreSQL, then a BFF read cache  |
+| Cart                  | Each anonymous `sid` session can hold one product with quantity `1`. Update and removal requests for an existing item return a conflict.                           | BFF process memory                 |
+| Authentication        | Registration and login create a database-backed `auth` session. Logout removes the presented session.                                                              | PostgreSQL and an HTTP-only cookie |
+| Checkout              | Checkout validates the cart reservation, optionally deduplicates by idempotency key, creates an order, and clears the cart. It performs no payment.                | PostgreSQL plus BFF read indexes   |
+| Orders                | Callers can list all orders, list the anonymous session's orders, read an order, or read its temperature. Signed-in users have account order and hot-status views. | PostgreSQL plus a BFF list cache   |
+| Assets                | Asset configuration and primary 3D model references load at BFF startup. A public refresh endpoint reloads those caches.                                           | PostgreSQL plus BFF caches         |
+| Visualization         | The BFF returns a full scene snapshot and an SSE stream. The scene carries all products, the 10 most recent orders, aggregate order counts, and asset metadata.    | Derived from BFF caches            |
+| Health and Load tests | The web app embeds [Grafana dashboards](../architecture/observability.md#grafana).                                                                                 | Observability storage              |
 
 The cart reservation lasts one hour. Expiration is checked when that cart is
 accessed, so no background timer or scheduled job removes expired carts.
@@ -82,8 +81,7 @@ authentication rows are removed when their token is presented; no periodic
 session sweep runs.
 
 Frontend demo mode replaces BFF calls with local fixtures. A public build-time
-setting can force the mode, and the browser can store a local override. The
-performance section uses separate local mock data regardless of demo mode.
+setting can force the mode, and the browser can store a local override.
 
 ## Checkout and visualization flow
 
@@ -123,23 +121,19 @@ reachable after startup.
 
 ## Runtime topologies
 
-The local Compose core contains PostgreSQL, the BFF, and the OpenTelemetry
-Collector. Optional profiles add the web app, visualizer, Prisma Studio, or the
-Tempo, Prometheus, and Grafana observability stack.
+The [local Compose core](../architecture/containers.md#cli-targets-and-compose-profiles)
+includes the API, database, and observability stack. Compose profiles add the
+web app, visualizer, and Prisma Studio.
 
 The repository also contains a web-only Vercel configuration; the CI workflow
 does not deploy it.
 
 ## Observability and performance
 
-The BFF starts OpenTelemetry instrumentation only when
-`OTEL_EXPORTER_OTLP_ENDPOINT` is set. It configures Node auto-instrumentation
-and an OTLP HTTP trace exporter; order creation and status reads add manual spans.
-The local collector forwards traces to
-Tempo and exposes metrics for Prometheus when those optional services run.
+The [observability pipeline](../architecture/observability.md) collects BFF
+traces, metrics, and logs alongside PostgreSQL and load test metrics.
 
-Performance tests are separate from the web performance section. Nine
-repository-owned job definitions select k6 HTTP or browser scenarios.
+Nine repository-owned job definitions select k6 HTTP or browser scenarios.
 Punch runs them through Docker Compose.
 
 Local performance runs write datasets and reports under the test tree.

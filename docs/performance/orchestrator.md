@@ -1,4 +1,4 @@
-# Performance Orchestrator
+# Performance orchestrator
 
 The repository-owned performance layer selects Punch jobs; Punch owns the
 generic job engine. This is the canonical design for `./dev perf:*`,
@@ -68,8 +68,10 @@ the hot-status load workflow adds `USERS` (`http-purchase-registered`) and
 Every run applies one load: an executor and its parameters. A job declares
 no load of its own except an optional `spec.k6.baseline`. The shared
 `loadOptions` function (Punch's `src/tests/support/load.ts`, re-exported by
-`tests/performance/k6/support/load.ts`) builds the k6 scenario, so each
-scenario exports only `thresholds`, `tags`, and `options = loadOptions()`.
+`tests/performance/k6/support/load.ts`) builds the load options. Each scenario
+exports `thresholds`, `tags`, and `options`. The options spread `loadOptions()`
+and set `summaryTrendStats: summaryTrendStatsFor(<channel>)`. The `handleSummary`
+metadata includes `channel` and `percentile: percentileFor(<channel>)`.
 Punch owns the load definitions, the `PUNCH_LOAD*` variables, and the flag
 rules: see the [README load section](../../vendor/punch/README.md#load) and
 [ADR 0008](../../vendor/punch/docs/decisions/0008-load-parameters.md).
@@ -330,7 +332,7 @@ otherwise pass while a passed step left no k6 summary. The whole `reports/`
 directory is uploaded once as `perf-<run id>-<attempt>`; the job summary then
 gets the artifact's URL and SHA-256 digest. The summary starts with `Passed`,
 `Failed`, or `Rejected`, shows one row per step (load, data, status,
-duration, requests, error rate, p90, checks, threshold gate; a step the job
+duration, requests, error rate, [Latency](../../tests/performance/k6/README.md#latency-percentiles), checks, threshold gate; a step the job
 never reached reads `not run`), lists every threshold expression and result,
 and always says:
 
@@ -345,8 +347,8 @@ JSON file each scenario's `handleSummary()` already writes (e.g.
 `tests/performance/k6/reports/http-purchase-summary.json`). Unlike a dataset,
 this is read-only and needs no opt-in flag — after a passing run,
 any `./dev perf:<id>` and `./bin/punch`'s interactive
-menu print its `totalRequests`, `errorRate`, `p90Ms`, `checkPassRate`, and
-`durationMs` fields. The file also lists every threshold k6 evaluated
+menu print its `totalRequests`, `errorRate`, `checkPassRate`, and
+`durationMs` fields along with the [channel latency](../../tests/performance/k6/README.md#latency-percentiles). The file also lists every threshold k6 evaluated
 (`thresholds`: metric, expression, `ok`) and the metric names k6 emitted
 (`emittedMetrics`), both added by `tests/performance/k6/support/report.ts`.
 

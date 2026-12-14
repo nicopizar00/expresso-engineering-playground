@@ -1,14 +1,9 @@
 # Performance testing profile for the mini-commerce playground.
 #
-# Kept in a separate compose file (not a profile of compose.yaml) so a
-# perf run never alters the main local stack lifecycle. The `k6` and
-# `k6-otel` services build this repo's own k6 image from
-# infra/docker/k6.Dockerfile (esbuild compiles the TypeScript scenarios in)
-# — there is no bare grafana/k6 image pulled directly; see the shared
-# `k6-build` anchor below. `k6-browser` builds the separate
-# infra/docker/k6-browser.Dockerfile instead, which layers the same
-# scenarios onto grafana/k6's official Chromium-bundled "-with-browser" tag
-# — the plain `k6`/`k6-otel` image stays bare on purpose.
+# This Compose project keeps performance runs independent of the main stack.
+# The k6 service builds compiled HTTP scenarios with infra/docker/k6.Dockerfile.
+# The k6-browser service builds scenarios with Chromium using
+# infra/docker/k6-browser.Dockerfile.
 #
 # Quick start (use the wrapper command for the default invocation):
 #   pnpm pg:perf:http-purchase
@@ -26,10 +21,9 @@
 #     -v "$PWD/tests/performance/k6/options/5-iterations.json:/punch/k6-config.json:ro" \
 #     k6 run /scripts/scenarios/http-purchase/http-purchase.js --config /punch/k6-config.json
 #
-# OTLP-enabled invocation (requires the main stack to be up so the
-# otel-collector and its network exist):
-#   docker compose -f infra/docker/compose.yaml up -d otel-collector
-#   docker compose -f infra/docker/compose.performance.yaml run --rm k6-otel
+# Both services export metrics over OTLP gRPC to the main stack's
+# collector at host.docker.internal:4317. The wrapper adds the
+# punch_job and punch_run_id tags.
 #
 # Target resolution:
 #   - BASE_URL defaults to http://host.docker.internal:3001 so the
@@ -48,7 +42,7 @@ name: mini-commerce-perf
 
 services:
   k6:
-    build: &k6-build
+    build:
       context: ../../
       dockerfile: infra/docker/k6.Dockerfile
     container_name: mini-commerce-k6
@@ -63,6 +57,12 @@ services:
     environment:
       BASE_URL: ${BASE_URL:-http://host.docker.internal:3001}
       K6_ENV: ${K6_ENV:-local}
+      K6_OUT: experimental-opentelemetry
+      K6_OTEL_GRPC_EXPORTER_ENDPOINT: host.docker.internal:4317
+      K6_OTEL_GRPC_EXPORTER_INSECURE: "true"
+      K6_OTEL_SERVICE_NAME: k6
+      # Dashboard queries expect k6_* metric names in Prometheus.
+      K6_OTEL_METRIC_PREFIX: k6_
       # k6 defaults --log-output to stderr, so console.log() (http-cart's
       # [DATA] records) never reaches the stdout stream Punch harvests unless
       # this is redirected. Confirmed live: without it, execution.py reports
@@ -75,47 +75,13 @@ services:
       K6_LOG_OUTPUT: stdout
       K6_LOG_FORMAT: raw
       # No default: the orchestrator always passes an explicit script arg
-      # (docker/entrypoint.sh -> scripts/k6-wrapper.sh forwards it as-is
-      # unless SCENARIO is set). A hardcoded default here would silently
-      # override whichever job was actually selected.
+      # Setting SCENARIO here would override the selected job.
       SCENARIO: ${SCENARIO:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # Opt-in variant that exports OTLP metrics to the otel-collector running
-  # in the main stack (compose.yaml). Reuses the exact same built image as
-  # `k6` (the `k6-build` anchor above — scenarios are baked in, not mounted)
-  # so its /scripts/scenarios/http-purchase/http-purchase.js path is guaranteed to exist;
-  # it differs from `k6` only in the K6_OTEL_* env wiring and the explicit
-  # `--out experimental-opentelemetry` flag in the command. The default
-  # pg:perf:http-purchase wrapper still uses the plain `k6` service; this service is
-  # invoked manually when you want to see metrics land in the collector.
-  k6-otel:
-    build: *k6-build
-    container_name: mini-commerce-k6-otel
-    working_dir: /scripts
-    volumes:
-      - ../../tests/performance/k6/reports:/scripts/reports
-      - ../../tests/performance/k6/data:/scripts/data
-    command: run --out experimental-opentelemetry /scripts/scenarios/http-purchase/http-purchase.js
-    environment:
-      BASE_URL: ${BASE_URL:-http://host.docker.internal:3001}
-      K6_ENV: ${K6_ENV:-local}
-      SCENARIO: ${SCENARIO:-}
-      K6_OTEL_GRPC_EXPORTER_ENDPOINT: ${K6_OTEL_ENDPOINT:-otel-collector:4317}
-      K6_OTEL_GRPC_EXPORTER_INSECURE: "true"
-      K6_OTEL_SERVICE_NAME: "k6-mini-commerce"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - default
-      - mini_commerce
-
-  # Browser-driven variant of http-purchase — drives the web app's real UI
-  # with Chromium (k6/browser) instead of calling the BFF over HTTP, so its
-  # target is the web app's port (3000), not the BFF's (3001) that `k6` and
-  # `k6-otel` default to. shm_size is raised from Docker's 64 MB default —
-  # standard headroom for a Chromium instance to avoid renderer crashes.
+  # Browser scenarios target the web app on port 3000. Chromium uses
+  # a larger shared memory allocation than Docker's default.
   k6-browser:
     build:
       context: ../../
@@ -129,6 +95,12 @@ services:
     environment:
       BASE_URL: ${BASE_URL:-http://host.docker.internal:3000}
       K6_ENV: ${K6_ENV:-local}
+      K6_OUT: experimental-opentelemetry
+      K6_OTEL_GRPC_EXPORTER_ENDPOINT: host.docker.internal:4317
+      K6_OTEL_GRPC_EXPORTER_INSECURE: "true"
+      K6_OTEL_SERVICE_NAME: k6
+      # Dashboard queries expect k6_* metric names in Prometheus.
+      K6_OTEL_METRIC_PREFIX: k6_
       # See the `k6` service's identical pair above: without these,
       # browser scenarios' [DATA] console.log records never reach the
       # stdout stream Punch harvests.
@@ -140,12 +112,3 @@ services:
 
 networks:
   default:
-  # External network created by infra/docker/compose.yaml. The k6-otel
-  # service joins it so it can reach `otel-collector` by service name.
-  # Important: this network only exists while the main stack is up — bring
-  # the main stack up first (e.g. `docker compose -f infra/docker/compose.yaml
-  # up -d otel-collector`) before invoking the `k6-otel` service, otherwise
-  # Docker will refuse to start the container with a missing-network error.
-  mini_commerce:
-    name: mini_commerce_default
-    external: true

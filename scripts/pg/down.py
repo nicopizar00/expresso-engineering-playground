@@ -7,7 +7,7 @@ from typing import Sequence
 from pg import compose, up
 from pg.ansi import bold, header, info, pass_, yellow
 
-_ALL_PROFILES = ["web", "viz", "admin", "obs"]
+_ALL_PROFILES = ["web", "viz", "admin"]
 
 
 def down() -> int:

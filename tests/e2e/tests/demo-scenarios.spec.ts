@@ -14,8 +14,7 @@ function nav(page: Page, name: string) {
 }
 
 async function pickScenario(page: Page, label: string) {
-  await nav(page, "API").click();
-  await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+  await page.getByLabel("Demo scenario").selectOption({ label });
 }
 
 test.describe("Demo Guide scenarios", () => {

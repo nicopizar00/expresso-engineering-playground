@@ -35,12 +35,12 @@ tasks:
       - pnpm pg:up viz
 
   up:obs:
-    desc: Start observability stack (tempo + prometheus + grafana)
+    desc: Alias for core (includes observability)
     cmds:
       - pnpm pg:up obs
 
   up:full:
-    desc: Start all services (core + web + viz + admin + obs)
+    desc: Start all services (core + web + viz + admin)
     cmds:
       - pnpm pg:up full
 
