@@ -40,6 +40,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from pg.ansi import bold, fail, header, info, pass_, warn
 from pg.jobs import JOBS
 from pg.k6runner import execute_k6
+from pg.latency import format_latency
 from pg.paths import (
     BFF_PORT,
     PERF_JOBS_DIR,
@@ -96,7 +97,15 @@ BROWSER_SUFFIX = "-browser"
 # GitHub-hosted runner that also runs the app. Not measured yet.
 MAX_BROWSER_VUS = 4
 WORKFLOW_REPORTS_DIR = PERF_REPORTS_DIR / "workflow"
-METRIC_KEYS = ("totalRequests", "errorRate", "p90Ms", "checkPassRate", "durationMs")
+METRIC_KEYS = (
+    "totalRequests",
+    "errorRate",
+    "latencyPercentile",
+    "latencyMs",
+    "p90Ms",
+    "checkPassRate",
+    "durationMs",
+)
 OUTCOME_HEADINGS = {
     "passed": "Passed",
     "failed": "Failed",
@@ -699,6 +708,10 @@ def _data_cell(step: Dict[str, Any]) -> str:
 
 
 def _step_row(step: Dict[str, Any], outcome: str) -> str:
+    metrics = step.get("metrics") or {}
+    latency_key = (
+        "latencyMs" if "latencyPercentile" in metrics and "latencyMs" in metrics else "p90Ms"
+    )
     cells = [
         str(step["step"]),
         f"`{step['job']}`",
@@ -708,7 +721,7 @@ def _step_row(step: Dict[str, Any], outcome: str) -> str:
         "{:.1f} s".format(step.get("seconds", 0.0)) if _ran(step) else "—",
         _metric_cell(step, "totalRequests", REQUEST_METRICS, lambda v: f"{v:,}"),
         _metric_cell(step, "errorRate", ERROR_METRICS, lambda v: f"{v * 100:.2f}%"),
-        _metric_cell(step, "p90Ms", LATENCY_METRICS, lambda v: f"{v:.0f} ms"),
+        _metric_cell(step, latency_key, LATENCY_METRICS, lambda _: format_latency(metrics)),
         _metric_cell(step, "checkPassRate", CHECK_METRICS, lambda v: f"{v * 100:.2f}%"),
         _gate_cell(step),
     ]
@@ -753,7 +766,7 @@ def render_summary(
         lines += [*[f"- {note}" for note in notes], ""]
     if steps:
         lines += [
-            "| Step | Job | Load | Data | Status | Duration | Requests | Errors | p90 "
+            "| Step | Job | Load | Data | Status | Duration | Requests | Errors | Latency "
             "| Checks | Thresholds |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
             *[_step_row(step, outcome) for step in steps],

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple
 
 from pg.ansi import fail, header, info, pass_, warn
+from pg.latency import format_latency
 from pg.paths import (
     BFF_PORT,
     PERF_JOBS_DIR,
@@ -65,7 +66,7 @@ def _print_metrics(summary_path: Path) -> None:
     header("k6 metrics")
     info(f"Requests     : {summary.get('totalRequests', '?')}")
     info(f"Error rate   : {summary.get('errorRate', 0) * 100:.2f}%")
-    info(f"p90 duration : {summary.get('p90Ms', 0):.1f} ms")
+    info(f"latency      : {format_latency(summary)}")
     info(f"Check pass   : {summary.get('checkPassRate', 0) * 100:.2f}%")
     info(f"Duration     : {summary.get('durationMs', 0) / 1000:.1f}s")
     print()

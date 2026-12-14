@@ -885,10 +885,55 @@ class RunTests(unittest.TestCase):
         self.assertTrue(step["summary"].endswith("step-1-http-purchase/http-purchase-summary.json"))
         summary = (self.reports / "summary.md").read_text(encoding="utf-8")
         self.assertIn(
-            "| 12 | 0.00% | 1200 ms | 100.00% | failed: `http_req_duration` p(95)<1000 |", summary
+            "| 12 | 0.00% | p90 1200 ms | 100.00% | failed: `http_req_duration` p(95)<1000 |",
+            summary,
         )
         self.assertIn("- Step 1 `http-purchase`: `http_req_duration` p(95)<1000 failed", summary)
         self.assertIn("- Step 1 `http-purchase`: `http_req_failed` rate<0.01 held", summary)
+
+    @patch("pg.perf_workflow.execute_k6")
+    def test_browser_summary_displays_reported_percentile(self, execute) -> None:
+        workflow = plan("browser-cart:1-iteration")
+        execute.side_effect = self.summary_writer(
+            workflow,
+            {
+                "browser-cart": {
+                    "passed": True,
+                    "latencyPercentile": 75,
+                    "latencyMs": 811.8,
+                    "emittedMetrics": ["browser_http_req_duration"],
+                }
+            },
+        )
+
+        self.assertEqual(run_workflow(workflow, self.reports), 0)
+
+        summary = (self.reports / "summary.md").read_text(encoding="utf-8")
+        self.assertIn("| Latency |", summary)
+        self.assertNotIn("| p90 |", summary)
+        self.assertIn("| p75 812 ms |", summary)
+
+    def test_saved_workflow_displays_legacy_p90(self) -> None:
+        self.reports.mkdir()
+        (self.reports / "workflow.json").write_text(
+            json.dumps(
+                {
+                    "outcome": "passed",
+                    "steps": [
+                        {
+                            "step": 1,
+                            "job": "http-purchase",
+                            "status": "passed",
+                            "summary": "http-purchase-summary.json",
+                            "metrics": {"p90Ms": 50.2},
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        self.assertIn("| p90 50 ms |", render_summary(self.evidence()))
 
     @patch("pg.perf_workflow.execute_k6")
     def test_metrics_k6_did_not_emit_read_not_emitted_not_zero(self, execute) -> None:
