@@ -30,6 +30,10 @@ Set a different target without changing a job:
 BASE_URL=https://perf.example.test ./dev perf:http-purchase
 ```
 
+The public demo has strict limits: read
+[Load the demo with Punch](../../../docs/public-demo-setup.md#part-2-load-the-demo-with-punch)
+before you aim a job at it.
+
 ## Load
 
 Every run applies one load: an executor and its parameters. A job without a
