@@ -575,6 +575,53 @@ describe("OrdersService", () => {
       expect(service.listAll().map((o) => o.orderId)).toEqual(["ord_demo"]);
     });
 
+    // A second BFF on the same database (a rolling deploy) can take ids this
+    // instance still believes are free.
+    describe("when another writer took the order id", () => {
+      const taken = Object.assign(new Error("Unique constraint failed"), {
+        code: "P2002",
+        meta: { target: ["orderId"] },
+      });
+      const triedIds = () =>
+        prisma.order.create.mock.calls.map(
+          ([args]: [{ data: { orderId: string } }]) => args.data.orderId,
+        );
+
+      it("retries with the next id when the order id is taken", async () => {
+        prisma.order.create
+          .mockRejectedValueOnce(taken)
+          .mockRejectedValueOnce(taken)
+          .mockImplementation(({ data }: { data: { orderId: string } }) =>
+            Promise.resolve({ ...DB_ORDER, id: 2, orderId: data.orderId }),
+          );
+
+        const order = await service.create(INPUT);
+
+        expect(triedIds()).toEqual(["ord_001", "ord_002", "ord_003"]);
+        expect(order.orderId).toBe("ord_003");
+        expect(service.get("ord_003").orderId).toBe("ord_003");
+        expect(domainEvents.emit).toHaveBeenCalledTimes(1);
+      });
+
+      it("gives up after 25 taken ids", async () => {
+        prisma.order.create.mockRejectedValue(taken);
+
+        await expect(service.create(INPUT)).rejects.toBe(taken);
+
+        expect(prisma.order.create).toHaveBeenCalledTimes(25);
+        expect(domainEvents.emit).not.toHaveBeenCalled();
+      });
+
+      it("does not retry other errors", async () => {
+        const boom = new Error("boom");
+        prisma.order.create.mockRejectedValue(boom);
+
+        await expect(service.create(INPUT)).rejects.toBe(boom);
+
+        expect(prisma.order.create).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it("warms idempotencyIndex from DB on boot so cross-process replays hit the cache", async () => {
       const dbOrderWithKey: DbOrder & { lines: DbOrderLine[] } = {
         ...DB_ORDER,
