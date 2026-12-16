@@ -9,6 +9,7 @@ with the [root README](../README.md), then
 | Need                                                    | Doc                                                                                        |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Run the stack, walkthrough, troubleshoot                | [local-development.md](local-development.md)                                               |
+| Deploy, check, or roll back the public demo             | [public-demo.md](public-demo.md)                                                           |
 | Look up a command                                       | [cli-reference.md](cli-reference.md)                                                       |
 | Look up HTTP, config, data, integrations, or builds     | [reference/README.md](reference/README.md)                                                 |
 | What the system does today                              | [project-state/current-system.md](project-state/current-system.md)                         |
