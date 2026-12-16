@@ -192,8 +192,9 @@ export class ExpressoApiError extends Error {
     readonly path: string,
     readonly status: number,
     readonly body: unknown,
+    detail = "",
   ) {
-    super(`${method} ${path} → HTTP ${status}`);
+    super(`${method} ${path} → HTTP ${status}${detail}`);
     this.name = "ExpressoApiError";
   }
 }
@@ -214,20 +215,32 @@ async function request<T>(
   });
 
   const text = await res.text();
-  const parsed = text.length > 0 ? safeJson(text) : null;
+  let parsed: unknown = null;
+  let isJson = true;
+  if (text.length > 0) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = text;
+      isJson = false;
+    }
+  }
 
   if (!res.ok) {
     throw new ExpressoApiError(method, path, res.status, parsed);
   }
-  return parsed as T;
-}
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
+  // The BFF answers in JSON, so anything else came from a host in front of it,
+  // for example a page that says the service is waking up.
+  if (!isJson) {
+    throw new ExpressoApiError(
+      method,
+      path,
+      res.status,
+      parsed,
+      " without JSON",
+    );
   }
+  return parsed as T;
 }
 
 // ---------------------------------------------------------------------------
