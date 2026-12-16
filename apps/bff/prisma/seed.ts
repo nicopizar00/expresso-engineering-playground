@@ -15,59 +15,7 @@ const PRODUCTS = [
   },
 ];
 
-async function main() {
-  // CUP-001: the public catalog MUST return exactly one product. Delete any
-  // product seeded by an older version of this script — OrderLine stores a
-  // denormalized productId/name snapshot, so this is safe even if historical
-  // orders reference a productId that no longer exists in Product.
-  await prisma.product.deleteMany({
-    where: { productId: { not: "prod_espresso" } },
-  });
-
-  for (const product of PRODUCTS) {
-    await prisma.product.upsert({
-      where: { productId: product.productId },
-      update: product,
-      create: product,
-    });
-  }
-  console.log(`Seeded ${PRODUCTS.length} products.`);
-
-  await prisma.order.upsert({
-    where: { orderId: "ord_demo" },
-    update: {},
-    create: {
-      orderId: "ord_demo",
-      customerName: "Demo Customer",
-      totalAmountMinor: 560,
-      totalCurrency: "EUR",
-      placedAt: new Date("2026-05-14T12:00:00.000Z"),
-      lines: {
-        create: [
-          {
-            productId: "prod_espresso",
-            name: "Espresso",
-            quantity: 2,
-            unitAmountMinor: 180,
-            unitCurrency: "EUR",
-            lineAmountMinor: 360,
-            lineCurrency: "EUR",
-          },
-          {
-            productId: "prod_cookie",
-            name: "Cookie",
-            quantity: 1,
-            unitAmountMinor: 200,
-            unitCurrency: "EUR",
-            lineAmountMinor: 200,
-            lineCurrency: "EUR",
-          },
-        ],
-      },
-    },
-  });
-  console.log("Seeded ord_demo order.");
-
+async function seedDemoUsers() {
   // Login feature demo data (fictional). Password is documented in
   // docs/next-steps/login.md. Upsert keeps existing hashes stable.
   const DEMO_PASSWORD = "espresso-demo";
@@ -144,6 +92,68 @@ async function main() {
     });
   }
   console.log(`Seeded ${ownedOrders.length} owned orders.`);
+}
+
+async function main() {
+  // CUP-001: the public catalog MUST return exactly one product. Delete any
+  // product seeded by an older version of this script — OrderLine stores a
+  // denormalized productId/name snapshot, so this is safe even if historical
+  // orders reference a productId that no longer exists in Product.
+  await prisma.product.deleteMany({
+    where: { productId: { not: "prod_espresso" } },
+  });
+
+  for (const product of PRODUCTS) {
+    await prisma.product.upsert({
+      where: { productId: product.productId },
+      update: product,
+      create: product,
+    });
+  }
+  console.log(`Seeded ${PRODUCTS.length} products.`);
+
+  await prisma.order.upsert({
+    where: { orderId: "ord_demo" },
+    update: {},
+    create: {
+      orderId: "ord_demo",
+      customerName: "Demo Customer",
+      totalAmountMinor: 560,
+      totalCurrency: "EUR",
+      placedAt: new Date("2026-05-14T12:00:00.000Z"),
+      lines: {
+        create: [
+          {
+            productId: "prod_espresso",
+            name: "Espresso",
+            quantity: 2,
+            unitAmountMinor: 180,
+            unitCurrency: "EUR",
+            lineAmountMinor: 360,
+            lineCurrency: "EUR",
+          },
+          {
+            productId: "prod_cookie",
+            name: "Cookie",
+            quantity: 1,
+            unitAmountMinor: 200,
+            unitCurrency: "EUR",
+            lineAmountMinor: 200,
+            lineCurrency: "EUR",
+          },
+        ],
+      },
+    },
+  });
+  console.log("Seeded ord_demo order.");
+
+  // The demo accounts share a password published in this repository, so a
+  // public deployment turns them off.
+  if (process.env.SEED_DEMO_USERS === "false") {
+    console.log("Skipped demo users and their orders.");
+  } else {
+    await seedDemoUsers();
+  }
 
   const drinkParams = {
     bodyTopW: 0.25,

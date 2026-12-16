@@ -10,7 +10,7 @@
 #   runtime — minimal image that runs the standalone server
 
 # ---- deps -------------------------------------------------------------------
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /workspace
 
 RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
@@ -63,7 +63,7 @@ ENV NEXT_PUBLIC_PRISMA_STUDIO_URL=$NEXT_PUBLIC_PRISMA_STUDIO_URL
 RUN pnpm --filter @mini-commerce/web build
 
 # ---- runtime ----------------------------------------------------------------
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production

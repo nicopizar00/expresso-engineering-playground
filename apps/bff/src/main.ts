@@ -1,7 +1,9 @@
 import "reflect-metadata";
 
 import type { LogLevel } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { initTelemetry } from "./common/telemetry";
+import { parseTrustProxyHops } from "./common/trust-proxy";
 
 // Bootstrap order matters.
 //   1. Start telemetry before dynamically importing Nest and AppModule so the
@@ -22,10 +24,11 @@ export async function bootstrap(): Promise<void> {
 
   const logLevels: LogLevel[] = ["log", "warn", "error", "debug"];
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
     logger: logLevels,
   });
+  app.set("trust proxy", parseTrustProxyHops(process.env.TRUST_PROXY_HOPS));
 
   const logger = new OtelLogger();
   logger.setLogLevels(logLevels);

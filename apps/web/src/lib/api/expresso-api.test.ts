@@ -70,3 +70,31 @@ describe("expressoApi routes", () => {
     expect(calls).toEqual([{ method, path }]);
   });
 });
+
+describe("a successful response that is not JSON", () => {
+  // A host in front of the BFF can answer for it, for example with a page that
+  // says the service is waking up.
+  it("is an error, never data", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response("<html>waking up</html>", { status: 200 }),
+      ),
+    );
+
+    await expect(expressoApi.getProducts()).rejects.toMatchObject({
+      name: "ExpressoApiError",
+      status: 200,
+      message: "GET /products → HTTP 200 without JSON",
+    });
+  });
+
+  it("is fine when the body is empty", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 204 })),
+    );
+
+    await expect(expressoApi.logout()).resolves.toBeUndefined();
+  });
+});

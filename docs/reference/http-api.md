@@ -174,24 +174,24 @@ Returns `{ "items": [...], "nextCursor": ... }`, newest first by `placedAt`, the
 
 Returns one order directly, or 404 if the ID is unknown.
 
-| Order field         | Type                               | Usage                                           |
-| ------------------- | ---------------------------------- | ----------------------------------------------- |
-| `orderId`           | string                             | Identify the order.                             |
-| `customerName`      | string or `null`                   | Display the customer name when present.         |
-| `owner`             | object or `null`                   | Identify an account recipient when present.     |
-| `owner.username`    | string, present for username owner | Display or match the owning username.           |
-| `owner.email`       | string, present for email owner    | Display or match the owning email.              |
-| `lines`             | array of order lines               | Render purchased items.                         |
-| `lines[].productId` | string                             | Identify the product.                           |
-| `lines[].name`      | string                             | Display the item name at order time.            |
-| `lines[].quantity`  | number                             | Display the purchased quantity.                 |
-| `lines[].unitPrice` | Money object                       | Display the captured unit price.                |
-| `lines[].lineTotal` | Money object                       | Display the captured line total.                |
-| `total`             | Money object                       | Display the order total.                        |
-| `placedAt`          | ISO date-time string               | Display the placement time.                     |
-| `updatedAt`         | ISO date-time string               | Track the latest order update.                  |
-| `temperature`       | `"hot"` or `"cold"`                | Display current derived order temperature.      |
-| `coolsAt`           | ISO date-time string               | Display when the order leaves the hot interval. |
+| Order field         | Type                               | Usage                                                                                                                                 |
+| ------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `orderId`           | string                             | Identify the order.                                                                                                                   |
+| `customerName`      | string or `null`                   | Display the customer name when present.                                                                                               |
+| `owner`             | object or `null`                   | Identify an account recipient when present.                                                                                           |
+| `owner.username`    | string, present for username owner | Display or match the owning username.                                                                                                 |
+| `owner.email`       | string, present for email owner    | Display the owning email. `GET /orders` without `owner` and `GET /orders/:id` mask it to its first character, for example `c***@***`. |
+| `lines`             | array of order lines               | Render purchased items.                                                                                                               |
+| `lines[].productId` | string                             | Identify the product.                                                                                                                 |
+| `lines[].name`      | string                             | Display the item name at order time.                                                                                                  |
+| `lines[].quantity`  | number                             | Display the purchased quantity.                                                                                                       |
+| `lines[].unitPrice` | Money object                       | Display the captured unit price.                                                                                                      |
+| `lines[].lineTotal` | Money object                       | Display the captured line total.                                                                                                      |
+| `total`             | Money object                       | Display the order total.                                                                                                              |
+| `placedAt`          | ISO date-time string               | Display the placement time.                                                                                                           |
+| `updatedAt`         | ISO date-time string               | Track the latest order update.                                                                                                        |
+| `temperature`       | `"hot"` or `"cold"`                | Display current derived order temperature.                                                                                            |
+| `coolsAt`           | ISO date-time string               | Display when the order leaves the hot interval.                                                                                       |
 
 Each Money object has `amountMinor` as an integer and `currency` as a string. Use the currency to interpret the amount.
 

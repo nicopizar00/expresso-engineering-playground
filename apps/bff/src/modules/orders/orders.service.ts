@@ -11,7 +11,7 @@ import type {
   Order as DbOrder,
   OrderLine as DbOrderLine,
 } from "@prisma/client";
-import { trace, SpanStatusCode } from "@opentelemetry/api";
+import { trace, SpanStatusCode, type Span } from "@opentelemetry/api";
 import { PrismaService } from "../../prisma.service";
 import { DomainEventsService } from "../../core/domain-events/domain-events.service";
 import {
@@ -32,6 +32,10 @@ import type {
 const tracer = trace.getTracer("orders.service");
 
 const ACCOUNT_ORDERS_MAX = 100;
+
+// Ids come from an in-memory counter, so during a rolling deploy the old
+// instance can use ids this one still counts as free.
+const MAX_ORDER_ID_ATTEMPTS = 25;
 
 function ownerOf(row: DbOrder): StoredOrder["owner"] {
   if (row.ownerUsername) return { username: row.ownerUsername };
@@ -60,7 +64,8 @@ function toOrder(row: DbOrder & { lines: DbOrderLine[] }): StoredOrder {
 }
 
 // Prisma raises P2002 when a unique constraint is violated. We catch it on
-// `clientRequestId` to detect concurrent retries that lost the race to insert.
+// `clientRequestId` to detect concurrent retries that lost the race to insert,
+// and on `orderId` to skip ids another instance already used.
 function isUniqueViolation(err: unknown, target: string): boolean {
   const e = err as { code?: string; meta?: { target?: string[] | string } };
   if (e?.code !== "P2002") return false;
@@ -277,38 +282,11 @@ export class OrdersService implements OnModuleInit {
           }
         }
 
-        const orderId = `ord_${String(this.nextOrderSeq).padStart(3, "0")}`;
-        this.nextOrderSeq += 1;
-        span.setAttribute("order.id", orderId);
         span.setAttribute("order.line_count", input.lines.length);
 
         let row: DbOrder & { lines: DbOrderLine[] };
         try {
-          row = await this.prisma.order.create({
-            data: {
-              orderId,
-              clientRequestId: input.clientRequestId ?? null,
-              customerName: input.customerName ?? null,
-              sessionId: input.sessionId ?? null,
-              ownerUsername: input.ownerUsername ?? null,
-              ownerEmail: input.ownerEmail ?? null,
-              totalAmountMinor: input.total.amountMinor,
-              totalCurrency: input.total.currency,
-              placedAt: new Date(),
-              lines: {
-                create: input.lines.map((line) => ({
-                  productId: line.productId,
-                  name: line.name,
-                  quantity: line.quantity,
-                  unitAmountMinor: line.unitPrice.amountMinor,
-                  unitCurrency: line.unitPrice.currency,
-                  lineAmountMinor: line.lineTotal.amountMinor,
-                  lineCurrency: line.lineTotal.currency,
-                })),
-              },
-            },
-            include: { lines: true },
-          });
+          row = await this.insertWithNextId(input, span);
         } catch (err) {
           // Concurrent-retry race: another insert committed the same key
           // first, so ours failed on the unique index. Return the winner.
@@ -349,7 +327,7 @@ export class OrdersService implements OnModuleInit {
           this.idempotencyIndex.set(input.clientRequestId, order.orderId);
         }
         this.logger.log(
-          `order created id=${orderId} total=${input.total.amountMinor}`,
+          `order created id=${order.orderId} total=${input.total.amountMinor}`,
         );
         this.domainEvents.emit();
         return this.withTemperature(order);
@@ -360,5 +338,51 @@ export class OrdersService implements OnModuleInit {
         span.end();
       }
     });
+  }
+
+  private async insertWithNextId(
+    input: CreateOrderInput,
+    span: Span,
+  ): Promise<DbOrder & { lines: DbOrderLine[] }> {
+    for (let attempt = 1; ; attempt += 1) {
+      const orderId = `ord_${String(this.nextOrderSeq).padStart(3, "0")}`;
+      this.nextOrderSeq += 1;
+      span.setAttribute("order.id", orderId);
+      try {
+        return await this.prisma.order.create({
+          data: {
+            orderId,
+            clientRequestId: input.clientRequestId ?? null,
+            customerName: input.customerName ?? null,
+            sessionId: input.sessionId ?? null,
+            ownerUsername: input.ownerUsername ?? null,
+            ownerEmail: input.ownerEmail ?? null,
+            totalAmountMinor: input.total.amountMinor,
+            totalCurrency: input.total.currency,
+            placedAt: new Date(),
+            lines: {
+              create: input.lines.map((line) => ({
+                productId: line.productId,
+                name: line.name,
+                quantity: line.quantity,
+                unitAmountMinor: line.unitPrice.amountMinor,
+                unitCurrency: line.unitPrice.currency,
+                lineAmountMinor: line.lineTotal.amountMinor,
+                lineCurrency: line.lineTotal.currency,
+              })),
+            },
+          },
+          include: { lines: true },
+        });
+      } catch (err) {
+        if (
+          attempt >= MAX_ORDER_ID_ATTEMPTS ||
+          !isUniqueViolation(err, "orderId")
+        ) {
+          throw err;
+        }
+        this.logger.warn(`order id ${orderId} is taken, trying the next one`);
+      }
+    }
   }
 }

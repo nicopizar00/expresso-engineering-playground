@@ -1,0 +1,25 @@
+# Render Blueprint for the public demo's BFF. deploy-demo.yml triggers each
+# deploy after the database migrations. Set Auto Sync to No in the Blueprint's
+# settings: this file cannot, and with it on, a push that changes this file
+# deploys before the migrations run.
+services:
+  - type: web
+    name: expresso-bff
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./apps/bff/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    # Quoted: YAML reads a bare off as false.
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PORT
+        value: "3001"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      # Entered in the Render dashboard.
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

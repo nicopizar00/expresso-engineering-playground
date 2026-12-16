@@ -10,7 +10,11 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { parseSectionId, type SectionId } from "@/lib/sections/section-id";
+import {
+  parseSectionId,
+  VISIBLE_SECTIONS,
+  type SectionId,
+} from "@/lib/sections/section-id";
 
 export type { SectionId } from "@/lib/sections/section-id";
 
@@ -25,7 +29,7 @@ export function SectionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const section = parseSectionId(searchParams.get("tab"));
+  const section = parseSectionId(searchParams.get("tab"), VISIBLE_SECTIONS);
 
   const setSection = useCallback(
     (id: SectionId) => {

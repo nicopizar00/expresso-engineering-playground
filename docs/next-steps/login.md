@@ -21,7 +21,7 @@ Spec: [`docs/superpowers/specs/2026-10-05-login-design.md`](../superpowers/specs
   the `sm` breakpoint, `aria-label` "Sign in"), "Order for" radio in
   checkout, Orders tabs My account (signed in only) / This browser / All
   orders, an owner label ("for ana", "for x@example.test", "guest") on rows
-  in every tab, and a latest-order card with live hot/cold.
+  in every tab (All orders masks the email: "for x***@***"), and a latest-order card with live hot/cold.
 - **Smoke:** checks register, me, an order for self, and the account's latest
   hot order.
 
@@ -66,5 +66,5 @@ Register that email to see it appear.
 - Clear the sign-in dialog's typed state (including the password) on close.
 - Tooling gap: `./dev up` does not rebuild the BFF image after code changes.
   Use `docker compose -f infra/docker/compose.yaml up -d --build bff`.
-- The `secure` cookie flag stays false behind a TLS-terminating proxy (no
-  `trust proxy`), the same as `sid`.
+- The `secure` flag of `auth` and `sid` stays false behind a TLS-terminating
+  proxy unless [`TRUST_PROXY_HOPS`](../reference/configuration.md#bff) is set.

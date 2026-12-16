@@ -18,7 +18,7 @@
 #   runtime — minimal image that runs the compiled bundle
 
 # ---- dev (watch mode) -------------------------------------------------------
-FROM node:20-alpine AS dev
+FROM node:24-alpine AS dev
 WORKDIR /workspace
 
 RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
@@ -41,7 +41,7 @@ EXPOSE 3001
 CMD ["pnpm", "--filter", "@mini-commerce/bff", "dev"]
 
 # ---- builder ----------------------------------------------------------------
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /workspace
 
 RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
@@ -64,7 +64,7 @@ RUN pnpm --filter @mini-commerce/bff exec prisma generate && \
     pnpm --filter @mini-commerce/bff build
 
 # ---- runtime ----------------------------------------------------------------
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production

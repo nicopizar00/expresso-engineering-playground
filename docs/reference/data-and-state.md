@@ -38,7 +38,7 @@ The migration files are the immutable record of schema changes. Read them in tim
 
 ## Seed data
 
-Seeding is repeatable for rows it owns. It removes products other than the one supported catalog item, upserts that product, and creates the demo order only if it is missing. Existing demo users keep their current password hashes because user upserts do not update existing rows. Seeded account orders are also inserted only when absent, except the primary demo user's hot order has its placement time refreshed on each seed. The seed refreshes geometry configs and the default drink model on each run. It does not clear existing orders, lines, users, auth sessions, or unrelated asset rows.
+Seeding is repeatable for rows it owns. It removes products other than the one supported catalog item, upserts that product, and creates the demo order only if it is missing. Existing demo users keep their current password hashes because user upserts do not update existing rows. Seeded account orders are also inserted only when absent, except the primary demo user's hot order has its placement time refreshed on each seed. The seed refreshes geometry configs and the default drink model on each run. It does not clear existing orders, lines, users, auth sessions, or unrelated asset rows. [`SEED_DEMO_USERS`](configuration.md#bff) can leave out the demo users and their orders.
 
 The demo order contains a line for a product absent from the one-item catalog. This is valid because order lines snapshot product data and have no product foreign key. Seed records without a session owner are excluded from session order listing. Seeded recipient orders appear in global and matching account reads, and can target an unregistered email.
 

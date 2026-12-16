@@ -58,6 +58,7 @@ export default [
       "**/playwright-report/**",
       "**/test-results/**",
       "**/build/**",
+      "**/public/viz/**",
     ],
   },
   js.configs.recommended,
