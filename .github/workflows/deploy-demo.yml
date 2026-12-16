@@ -1,0 +1,73 @@
+name: Deploy public demo
+
+# Migrate the demo database, then deploy the BFF on Render. Manual only:
+# Render's free plan has no pre-deploy command, so this order is the only
+# thing that keeps the BFF from starting on an old schema. The web app is not
+# part of it; Vercel deploys that on every push to main.
+
+run-name: "deploy-demo (seed: ${{ inputs.seed }}) by @${{ github.actor }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed the catalog and assets after the migrations
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Migrate and deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: public-demo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Prisma prints the database host, and this repository's logs are public.
+      - name: Mask the database host
+        env:
+          DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+        run: |
+          host=$(node -p 'URL.parse(process.env.DATABASE_URL)?.hostname ?? ""')
+          if [ -z "$host" ]; then
+            echo "::error::The DEMO_DATABASE_URL secret is missing or is not a URL."
+            exit 1
+          fi
+          echo "::add-mask::$host"
+      - name: Migrate
+        env:
+          DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+        run: pnpm --filter @mini-commerce/bff exec prisma migrate deploy
+      - name: Seed
+        if: inputs.seed
+        env:
+          DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+          SEED_DEMO_USERS: "false"
+        run: |
+          pnpm --filter @mini-commerce/bff exec prisma generate
+          pnpm --filter @mini-commerce/bff exec prisma db seed
+      - name: Deploy the BFF
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL is not set, so nothing was deployed."
+            exit 0
+          fi
+          curl --fail --silent --show-error --output /dev/null -X POST "$RENDER_DEPLOY_HOOK_URL"
