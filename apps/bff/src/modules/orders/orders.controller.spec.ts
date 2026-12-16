@@ -53,6 +53,12 @@ function makeController(
   };
 }
 
+const EMAIL_ORDER: Order = {
+  ...DEMO_ORDER,
+  orderId: "ord_email",
+  owner: { email: "cara@example.test" },
+};
+
 describe("OrdersController", () => {
   describe("GET /orders", () => {
     const req = {} as Request;
@@ -139,6 +145,36 @@ describe("OrdersController", () => {
       expect(result).toEqual({ items: [DEMO_ORDER], nextCursor: null });
     });
 
+    it("without owner masks a recipient's email", () => {
+      const { controller } = makeController({
+        listPage: vi.fn().mockReturnValue({ items: [EMAIL_ORDER], next: null }),
+      });
+      const { items } = controller.list(
+        undefined,
+        undefined,
+        undefined,
+        req,
+        res,
+      );
+      expect(items.map((o) => o.owner)).toEqual([{ email: "c***@***" }]);
+    });
+
+    it("owner=session keeps the email the caller typed", () => {
+      const { controller } = makeController({
+        listForSession: vi.fn().mockReturnValue([EMAIL_ORDER]),
+      });
+      const { items } = controller.list(
+        "session",
+        undefined,
+        undefined,
+        req,
+        res,
+      );
+      expect(items.map((o) => o.owner)).toEqual([
+        { email: "cara@example.test" },
+      ]);
+    });
+
     it("owner=session returns an empty envelope for a fresh session", () => {
       const { controller } = makeController({}, "sid_brand_new");
       expect(
@@ -187,6 +223,13 @@ describe("OrdersController", () => {
     it("returns the order when found", () => {
       const { controller } = makeController();
       expect(controller.get("ord_demo").orderId).toBe("ord_demo");
+    });
+
+    it("masks a recipient's email", () => {
+      const { controller } = makeController({
+        get: vi.fn().mockReturnValue(EMAIL_ORDER),
+      });
+      expect(controller.get("ord_email").owner).toEqual({ email: "c***@***" });
     });
 
     it("throws NotFoundException for unknown id", () => {

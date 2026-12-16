@@ -15,6 +15,7 @@ import {
   type OrderKey,
 } from "./order-cursor";
 import { OrdersService } from "./orders.service";
+import { toPublicOrder } from "./public-owner";
 import type {
   Order,
   OrderStatusResponse,
@@ -49,7 +50,7 @@ export class OrdersController {
         limit: parseLimit(limit),
       });
       return {
-        items: page.items,
+        items: page.items.map(toPublicOrder),
         nextCursor: page.next ? encodeOrderCursor(page.next) : null,
       };
     }
@@ -70,7 +71,7 @@ export class OrdersController {
 
   @Get(":id")
   get(@Param("id") id: string): Order {
-    return this.orders.get(id);
+    return toPublicOrder(this.orders.get(id));
   }
 
   // Reads Postgres directly; temperature is derived from placedAt.
