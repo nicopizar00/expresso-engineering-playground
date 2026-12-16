@@ -40,6 +40,9 @@ git grep -n "TODO(next-steps/"
 10. **[Catalog cup and order stack](catalog-cup-and-order-stack.md)** records
     the catalog showcase and placed-order scene, with open follow-ups for
     camera framing at the room limit and low-frame-rate spawn throughput.
+11. **[PostgreSQL 18 for local development and CI](postgres-18.md)**: the
+    public demo database runs PostgreSQL 18; local development and CI still
+    run 16.
 
 ## Done
 

@@ -17,6 +17,7 @@
 
 services:
   postgres:
+    # TODO(next-steps/postgres-18): the demo runs 18; needs a new volume mount.
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-playground}

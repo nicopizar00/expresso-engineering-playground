@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A public URL serves the storefront, live orders, and the 3D visualizer at no cost: the web app and scene files on Vercel Hobby, one BFF container on Render Free, and PostgreSQL 16 on Neon Free.
+**Goal:** A public URL serves the storefront, live orders, and the 3D visualizer at no cost: the web app and scene files on Vercel Hobby, one BFF container on Render Free, and PostgreSQL 18 on Neon Free.
 
 **Architecture:** The browser talks to Vercel, which serves the Next.js app and the static visualizer and proxies `/api/bff/*` to Render. The scene's event stream is the one exception: Vercel answers it with a 307 redirect to the BFF's public URL, so no Vercel function holds a stream open. Schema changes and BFF deploys run from one manual GitHub workflow, in that order.
 
-**Tech Stack:** Next.js 14.2, NestJS 10, Prisma 6.19, PostgreSQL 16, Node 24, Docker, GitHub Actions, Vercel, Render Blueprints, Neon.
+**Tech Stack:** Next.js 14.2, NestJS 10, Prisma 6.19, PostgreSQL 18 on the demo and 16 locally, Node 24, Docker, GitHub Actions, Vercel, Render Blueprints, Neon.
 
 **Spec:** none. The decisions and their evidence are in this document.
 
@@ -20,6 +20,7 @@
 | Exactly one BFF instance                                               | Carts, the order cache, and the order ID counter live in process memory.                                                                                                                                 |
 | Node 24                                                                | Node 20 is end-of-life. Vercel offers 22, 24, and 26; the Dockerfiles depend on Corepack, which Node 25 and later no longer bundle.                                                                      |
 | Migrations run in GitHub Actions                                       | Render's pre-deploy command, one-off jobs, and shell are paid features ([Render](https://render.com/docs/free)).                                                                                         |
+| The demo database runs PostgreSQL 18                                   | The migrations, seed, and order flow give the same results on 18.7 and 16.14. Local development and CI stay on 16 until [postgres-18.md](../../next-steps/postgres-18.md) is done.                       |
 | Grafana tabs are hidden                                                | The demo has no Grafana service.                                                                                                                                                                         |
 
 **Out of scope:** Grafana Cloud, rate limiting (tracked in [login.md](../../next-steps/login.md)), a keep-awake ping, a custom domain, and the Next.js upgrade. Next.js 14 is outside its [support policy](https://nextjs.org/support-policy) and needs its own plan. Without rate limiting, someone can make the demo slow or unavailable; with no payment card on any account, they cannot create a bill.
@@ -252,7 +253,7 @@ services:
 Follow this order; each step needs a value from the one before it.
 
 - [ ] **Step 1: Merge** `feat/public-demo` into `main` after CI passes and the owner approves.
-- [ ] **Step 2: [owner] Neon.** Create a PostgreSQL 16 project in AWS US East (N. Virginia), or the US East region on offer. Copy the **direct** connection string, not the pooled one, and replace its query string with the parameters in Global Constraints.
+- [ ] **Step 2: [owner] Neon.** Create a PostgreSQL 18 project in AWS US East (N. Virginia), or the US East region on offer. Copy the **direct** connection string, not the pooled one, and replace its query string with the parameters in Global Constraints.
 - [ ] **Step 3: [owner] GitHub.** Create the environment `public-demo`, restrict it to `main`, and add `DEMO_DATABASE_URL`.
 - [ ] **Step 4: Migrate and seed:** `gh workflow run deploy-demo.yml -f seed=true`. Expected: the run succeeds and prints the deploy hook notice.
 - [ ] **Step 5: [owner] Render.** Create a Blueprint from `main`. Enter the same `DATABASE_URL`, and `https://example.invalid` as a temporary `CORS_ORIGIN`. Stop if Render requires a card. In the Blueprint's settings, set Auto Sync to No. Expected: `https://<service>.onrender.com/health` returns `"status":"ok"`. Save the service's deploy hook as the secret `RENDER_DEPLOY_HOOK_URL`.

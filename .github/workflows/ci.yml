@@ -64,6 +64,7 @@ jobs:
     # Postgres at localhost:5432 with the same creds as infra/docker/compose.yaml.
     services:
       postgres:
+        # TODO(next-steps/postgres-18): the demo runs 18.
         image: postgres:16-alpine
         env:
           POSTGRES_USER: playground
