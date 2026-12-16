@@ -19,7 +19,7 @@ Source anchors: `apps/web/app/page.tsx`, `apps/bff/src/app.module.ts`,
 `apps/bff/src/modules/assets/assets.service.ts`,
 `apps/bff/src/modules/visualization/visualization.service.ts`,
 `apps/bff/src/modules/health/health.service.ts`, `apps/bff/src/common/telemetry.ts`,
-`infra/docker/compose.yaml`, `vercel.json`, `scripts/pg/perf.py`,
+`infra/docker/compose.yaml`, `apps/web/vercel.json`, `render.yaml`, `scripts/pg/perf.py`,
 `infra/observability/otel-collector-config.yaml`, and `tests/performance/k6/jobs/`.
 
 This page owns the system summary. HTTP contracts live in the
@@ -125,8 +125,9 @@ The [local Compose core](../architecture/containers.md#cli-targets-and-compose-p
 includes the API, database, and observability stack. Compose profiles add the
 web app, visualizer, and Prisma Studio.
 
-The repository also contains a web-only Vercel configuration; the CI workflow
-does not deploy it.
+The repository also contains the configuration for a
+[hosted demo](../reference/build-and-deploy.md#public-demo-deployment) without
+the observability stack; the CI workflow does not deploy it.
 
 ## Observability and performance
 

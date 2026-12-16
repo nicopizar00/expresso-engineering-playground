@@ -37,7 +37,7 @@ The visualizer remains mounted beside the selected section. The homepage iframe 
 
 The web app and scene iframe share the browser origin. While loading, the parent sends `expresso:visualizer-ping` every 500 ms. The scene posts `expresso:visualizer-ready` at boot and answers each valid ping with the same message. Each side checks the origin and expected source window. The parent shows **Ready** after a valid reply. [Web embed](../../apps/web/src/components/visualizer/VisualizerEmbed.tsx) · [Scene bridge](../../apps/visualizer-3d/public/scene.js)
 
-The Health and Load tests tabs embed Grafana dashboards through the same-origin proxy. If Grafana is unreachable, the tab shows “Grafana is not reachable. Start the stack with ./dev up, then reload.” and a Retry button. The web-only Vercel deployment shows this state because it has no Grafana service. See `apps/web/src/components/sections/GrafanaDashboardSection.tsx`.
+The Health and Load tests tabs embed Grafana dashboards through the same-origin proxy. If Grafana is unreachable, the tab shows “Grafana is not reachable. Start the stack with ./dev up, then reload.” and a Retry button. A build with `NEXT_PUBLIC_HIDE_GRAFANA=true` removes both tabs, and their URLs open Catalog. See `apps/web/src/components/sections/GrafanaDashboardSection.tsx`.
 
 ## API base selection and rewrites
 
@@ -50,6 +50,10 @@ The browser uses `/viz` for the embedded static app and its relative assets. The
 The visualizer transport always calls same-origin `/api/bff`. Under `/viz` the web app answers it with the rewrite and the stream route below. On the standalone page, nginx proxies it to `BFF_INTERNAL_URL` (`apps/visualizer-3d/nginx/default.conf.template`): it re-resolves the BFF host every 10 seconds, passes stream frames through unbuffered, and keeps a quiet stream open for up to an hour. Both modes use SSE with polling as a fallback.
 
 The scene stream, `GET /api/bff/visualization/events`, is the one `/api/bff` path that skips the rewrite: a route handler in `apps/web/app/api/bff/visualization/events/route.ts` answers it, because Next.js serves app routes before `afterFiles` rewrites. The rewrite proxy drops its BFF connection after 30 seconds without data, or when the BFF closes the stream, and leaves the browser response open; an EventSource behind it stops receiving frames and never reports an error. The handler fetches the BFF stream and copies it to the browser, closes the browser stream when the BFF stream ends, errors it when the BFF stream fails, and aborts the BFF request when the browser disconnects. It reads `BFF_INTERNAL_URL` from the server environment, which the production image sets from the same build argument the rewrite uses, with the same `http://localhost:3001` default. An unreachable BFF gets a 503 and a BFF error status gets a 502, so the transport falls back to polling. Node's `fetch` fails a stream that sends nothing for 300 seconds; the transport then reconnects and receives a fresh snapshot. The handler forwards no cookies, since the stream carries no session data. Open follow-ups live in [SSE liveness](../next-steps/sse-liveness.md).
+
+When `BFF_PUBLIC_URL` is set, Next.js answers the stream path with a 307 redirect to that origin before the route handler runs, and the browser streams from the BFF directly. This is for web hosts that end long responses. The BFF's `CORS_ORIGIN` must allow the web origin; when it does not, the transport falls back to polling through `/api/bff`.
+
+Next.js serves `public/` before its rewrites. The Vercel build copies the visualizer files to `apps/web/public/viz`, so `/viz/index.html` and its assets need no visualizer service there. The bare `/viz` path has no file and still needs one.
 
 Next.js forwards `/grafana/:path*` to `${GRAFANA_INTERNAL_URL}/grafana/:path*`. Compose supplies the destination during image build and at runtime. See `apps/web/next.config.mjs` and `apps/web/Dockerfile`.
 
