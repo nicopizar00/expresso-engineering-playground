@@ -2,6 +2,7 @@
 **/dist/
 **/node_modules/
 **/coverage/
+apps/web/public/viz/
 tests/e2e/playwright-report/
 tests/e2e/test-results/
 tests/performance/k6/data/

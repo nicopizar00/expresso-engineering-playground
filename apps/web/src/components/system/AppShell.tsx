@@ -29,6 +29,7 @@ import { DemoScenarioSelect } from "./DemoScenarioSelect";
 import { HealthBadge } from "./HealthBadge";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { getDemoModeStatus, setDemoMode } from "@/lib/api/expresso-api";
+import { VISIBLE_SECTIONS } from "@/lib/sections/section-id";
 import { useSection, type SectionId } from "./SectionProvider";
 
 type NavLink =
@@ -42,7 +43,7 @@ type NavLink =
 // single-page app entirely.
 const PRISMA_STUDIO_URL = process.env.NEXT_PUBLIC_PRISMA_STUDIO_URL;
 
-const navLinks: NavLink[] = [
+const allNavLinks: NavLink[] = [
   { section: "catalog", label: "Catalog", icon: Coffee },
   { section: "orders", label: "Orders", icon: Package },
   { section: "health", label: "Health", icon: Activity },
@@ -58,6 +59,10 @@ const navLinks: NavLink[] = [
       ]
     : []),
 ];
+
+const navLinks = allNavLinks.filter(
+  (link) => "external" in link || VISIBLE_SECTIONS.includes(link.section),
+);
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { section, setSection } = useSection();

@@ -13,6 +13,11 @@ const BFF_INTERNAL_URL = (
   process.env.BFF_INTERNAL_URL || "http://localhost:3001"
 ).replace(/\/$/, "");
 
+// The BFF's own public origin, set only where a web function cannot hold a
+// stream open (Vercel ends them). The browser then streams from the BFF
+// directly, so the BFF's CORS_ORIGIN must allow the web origin.
+const BFF_PUBLIC_URL = (process.env.BFF_PUBLIC_URL || "").replace(/\/$/, "");
+
 const VISUALIZER_INTERNAL_URL = (
   process.env.VISUALIZER_INTERNAL_URL || "http://localhost:3002"
 ).replace(/\/$/, "");
@@ -23,6 +28,18 @@ const GRAFANA_INTERNAL_URL = (
 
 const nextConfig = {
   output: "standalone",
+  // Redirects run before route handlers, so this one takes over from
+  // app/api/bff/visualization/events.
+  async redirects() {
+    if (!BFF_PUBLIC_URL) return [];
+    return [
+      {
+        source: "/api/bff/visualization/events",
+        destination: `${BFF_PUBLIC_URL}/visualization/events`,
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       // Browser -> /api/bff/* (same origin) -> internal BFF container.
