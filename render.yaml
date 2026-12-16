@@ -1,5 +1,7 @@
 # Render Blueprint for the public demo's BFF. deploy-demo.yml triggers each
-# deploy after the database migrations, so Render never deploys by itself.
+# deploy after the database migrations. Set Auto Sync to No in the Blueprint's
+# settings: this file cannot, and with it on, a push that changes this file
+# deploys before the migrations run.
 services:
   - type: web
     name: expresso-bff

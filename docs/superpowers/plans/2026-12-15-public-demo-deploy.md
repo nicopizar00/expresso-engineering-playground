@@ -255,7 +255,7 @@ Follow this order; each step needs a value from the one before it.
 - [ ] **Step 2: [owner] Neon.** Create a PostgreSQL 16 project in AWS US East (N. Virginia), or the US East region on offer. Copy the **direct** connection string, not the pooled one, and replace its query string with the parameters in Global Constraints.
 - [ ] **Step 3: [owner] GitHub.** Create the environment `public-demo`, restrict it to `main`, and add `DEMO_DATABASE_URL`.
 - [ ] **Step 4: Migrate and seed:** `gh workflow run deploy-demo.yml -f seed=true`. Expected: the run succeeds and prints the deploy hook notice.
-- [ ] **Step 5: [owner] Render.** Create a Blueprint from `main`. Enter the same `DATABASE_URL`, and `https://example.invalid` as a temporary `CORS_ORIGIN`. Stop if Render requires a card. Expected: `https://<service>.onrender.com/health` returns `"status":"ok"`. Save the service's deploy hook as the secret `RENDER_DEPLOY_HOOK_URL`.
+- [ ] **Step 5: [owner] Render.** Create a Blueprint from `main`. Enter the same `DATABASE_URL`, and `https://example.invalid` as a temporary `CORS_ORIGIN`. Stop if Render requires a card. In the Blueprint's settings, set Auto Sync to No. Expected: `https://<service>.onrender.com/health` returns `"status":"ok"`. Save the service's deploy hook as the secret `RENDER_DEPLOY_HOOK_URL`.
 - [ ] **Step 6: [owner] Vercel.** Import the repository with Root Directory `apps/web`. Set these variables, then deploy:
 
 | Variable                       | Production | Preview |
@@ -272,7 +272,8 @@ Pull request previews then use mock store data and never write to the demo datab
 - [ ] **Step 8: Run** `node scripts/demo/check.mjs https://<vercel-domain>`. Expected: exit 0.
 - [ ] **Step 9: Test what only the real hosts can show,** and record each result for Task 8:
   - **Neon asleep:** wait 6 minutes while requesting `/health` on Render every minute, then run the check. Expected: the order returns 201. On a 500, stop and lower `max_idle_connection_lifetime`.
-  - **Render asleep:** send no traffic for 20 minutes, then open the site in a browser. Record the seconds until the catalog appears. Expected: it loads, or shows its error state with a working retry.
+  - **Render asleep:** send no traffic for 20 minutes, then open the site in a browser. Record the seconds until the catalog appears, and the status and content type of each `/api/bff/products` response. Expected: it loads, or shows its error state with a working retry.
+  - **Idle stream:** leave the scene open and untouched for 6 minutes, then place an order from another browser. Expected: the order appears in the scene.
   - **Deploy overlap:** run `gh workflow run deploy-demo.yml` and place an order every 5 seconds until the new version is live. Expected: no 500. An empty-cart or cart-mismatch response at the swap is expected, because carts live in memory.
   - **Memory:** read the peak in Render's metrics. Expected: below 400 MB.
 - [ ] **Step 10: [owner] Update** the repository's homepage URL if the Vercel domain changed.
