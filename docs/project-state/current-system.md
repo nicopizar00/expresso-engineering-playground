@@ -125,8 +125,7 @@ The [local Compose core](../architecture/containers.md#cli-targets-and-compose-p
 includes the API, database, and observability stack. Compose profiles add the
 web app, visualizer, and Prisma Studio.
 
-The repository also contains the configuration for a
-[hosted demo](../reference/build-and-deploy.md#public-demo-deployment) without
+A [public demo](../public-demo.md) runs on Vercel, Render, and Neon without
 the observability stack; the CI workflow does not deploy it.
 
 ## Observability and performance

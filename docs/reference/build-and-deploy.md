@@ -75,7 +75,7 @@ CI defines nine jobs. Setup, lint and type checks, unit plus integration tests, 
 
 ## Public demo deployment
 
-The repository holds the configuration for a hosted demo on three services: Vercel serves the web app and the scene files, Render runs one BFF container, and Neon holds the PostgreSQL database. CI does not deploy any of them. The demo has no Grafana, Prisma Studio, or performance platform.
+The repository holds the configuration for a hosted demo on three services: Vercel serves the web app and the scene files, Render runs one BFF container, and Neon holds the PostgreSQL database. CI does not deploy any of them. The demo has no Grafana, Prisma Studio, or performance platform. The [public demo runbook](../public-demo.md) covers deploying, checking, and rolling back.
 
 | Entry command or configuration          | Prerequisites                                                                                | Output or destination                                                          | Activation                                      | Usage                                                                                                                                                                                  |
 | --------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

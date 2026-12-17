@@ -5,6 +5,10 @@ A small, runnable mini-commerce store (catalog → cart → checkout → orders 
 performance practice. The committed system has a NestJS modular-monolith BFF,
 a single-page Next.js web app, a static Three.js visualizer, and PostgreSQL.
 
+**Live demo:** <https://expresso-engineering-playground.vercel.app>. The first
+visit after a quiet spell takes about 30 seconds to load the catalog. How it is
+hosted and deployed: [`docs/public-demo.md`](./docs/public-demo.md).
+
 ## Prerequisites
 
 - **Docker** with Compose v2 (Docker Desktop on macOS; Docker Engine + the
